@@ -1,0 +1,3 @@
+# Data directories containing large files
+data/
+.idea/

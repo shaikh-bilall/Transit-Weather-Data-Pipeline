@@ -1,9 +1,41 @@
 import csv
 import sys
+from pathlib import Path
 
+# Ensure the parent package is importable when running the script directly
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-INPUT_FILE = r"C:\Users\bilal\OneDrive\Documents\G-Drive Off-Sync\3380-Project Datasets\Raw Dataset\Transit\on_time_performance_2024_02.csv"
-OUTPUT_FILE = r"C:\Users\bilal\OneDrive\Documents\G-Drive Off-Sync\3380-Project Datasets\Raw Dataset\Transit\Transit-February-2024.csv"
+from utils import MONTH_FULL
+
+# Parse command-line arguments
+if len(sys.argv) < 4:
+    sys.exit("Usage: python transit-cleaner.py <input_filename> <input_subfolder> <output_subfolder>")
+
+_input_filename = sys.argv[1]
+_input_subfolder = sys.argv[2]
+_output_subfolder = sys.argv[3]
+
+# Directory globals
+INPUT_DIR = Path("data/staging") / _input_subfolder
+OUTPUT_DIR = Path("data/processed") / _output_subfolder
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# Extract year and month from the input filename (on_time_performance_yyyy_mm.csv)
+_parts = _input_filename.replace(".csv", "").split("_")
+if len(_parts) < 5:
+    sys.exit(
+        f"Invalid input filename format: {_input_filename!r}. "
+        "Expected format: on_time_performance_yyyy_mm.csv"
+    )
+_year = _parts[3]
+_month_num = int(_parts[4])
+if _month_num not in MONTH_FULL:
+    sys.exit(f"Invalid month number: {_month_num}. Expected 1–12.")
+_month_name = MONTH_FULL[_month_num]
+
+# Construct paths
+INPUT_FILE = INPUT_DIR / _input_filename
+OUTPUT_FILE = OUTPUT_DIR / f"Transit-{_month_name}-{_year}.csv"
 
 # Names used to find the real header row.
 SCHEDULED_COL = "Scheduled Time"
