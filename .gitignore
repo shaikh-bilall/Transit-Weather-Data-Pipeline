@@ -1,3 +1,6 @@
 # Data directories containing large files
 data/
 .idea/
+
+# Python bytecode
+__pycache__/

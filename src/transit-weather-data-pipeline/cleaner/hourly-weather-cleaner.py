@@ -3,22 +3,57 @@ from pathlib import Path
 
 import pandas as pd
 
-INPUT_DIR = Path(r"C:\Users\bilal\OneDrive\Documents\G-Drive Off-Sync\3380-Project Datasets\Raw Dataset\Weather")
-INPUT_FILE_NAME = "2023-oct-hourly-weather.csv"
-OUTPUT_FILE_NAME = "Hourly-Weather-Oct-2023.csv"
+# Ensure the parent package is importable when running the script directly
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-INPUT_PATH = INPUT_DIR / INPUT_FILE_NAME
-OUTPUT_PATH = INPUT_DIR / OUTPUT_FILE_NAME
+from utils import MONTH_ABBR
 
+# Parse command-line arguments
+if len(sys.argv) < 4:
+    sys.exit("Usage: python hourly-weather-cleaner.py <input_filename> <input_subfolder> <output_subfolder>")
+
+_input_filename = sys.argv[1]
+_input_subfolder = sys.argv[2]
+_output_subfolder = sys.argv[3]
+
+# Directory globals
+INPUT_DIR = Path("data/raw/weather") / _input_subfolder
+OUTPUT_DIR = Path("data/staging/weather") / _output_subfolder
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# Extract month and year from the input filename (en_climate_hourly_MB_<station-id>_mm-yyyy_P1H.csv)
+_parts = _input_filename.replace(".csv", "").split("_")
+if len(_parts) < 7:
+    sys.exit(
+        f"Invalid input filename format: {_input_filename!r}. "
+        "Expected format: en_climate_hourly_MB_<station-id>_mm-yyyy_P1H.csv"
+    )
+_mm_yyyy = _parts[5]
+_mm_yyyy_parts = _mm_yyyy.split("-")
+if len(_mm_yyyy_parts) != 2:
+    sys.exit(
+        f"Invalid month-year segment: {_mm_yyyy!r} in filename {_input_filename!r}. "
+        "Expected 'mm-yyyy'."
+    )
+_month_num = int(_mm_yyyy_parts[0])
+_year = _mm_yyyy_parts[1]
+if _month_num not in MONTH_ABBR:
+    sys.exit(f"Invalid month number: {_month_num}. Expected 1–12.")
+_month_abbr = MONTH_ABBR[_month_num]
+
+# Construct paths
+INPUT_PATH = INPUT_DIR / _input_filename
+OUTPUT_PATH = OUTPUT_DIR / f"Hourly-Weather-{_month_abbr}-{_year}.csv"
+
+# noinspection SpellCheckingInspection
 COLUMN_MAP = {
     "Longitude (x)": "Station Longitude",
     "Latitude (y)": "Station Latitude",
     "Station Name": "Station Name",
     "Climate ID": "Station Climate ID",
-    "Time (UTC)": "Time (UTC)",
-    "Temp (°C)": "Temperature (Celcius)",
+    "Time (LST)": "Time (LST)",
+    "Temp (°C)": "Temperature (Celsius)",
     "Precip. Amount (mm)": "Precipitation (mm)",
-    "Visibility (km)": "Visibility (km)",
     "Wind Chill": "Wind Chill",
 }
 
@@ -30,10 +65,9 @@ OUTPUT_ORDER = [
     "Station Name",
     "Station Climate ID",
     "Date",
-    "Time (UTC)",
-    "Temperature (Celcius)",
+    "Time (LST)",
+    "Temperature (Celsius)",
     "Precipitation (mm)",
-    "Visibility (km)",
     "Wind Chill",
 ]
 
