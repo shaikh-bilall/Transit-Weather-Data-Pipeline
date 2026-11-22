@@ -3,19 +3,31 @@ from pathlib import Path
 
 import pandas as pd
 
-INPUT_DIR = Path(r"C:\Users\bilal\OneDrive\Documents\G-Drive Off-Sync\3380-Project Datasets\Raw Dataset\Weather")
-INPUT_FILE_NAME = "2024-daily-weather.csv"
+# Parse command-line arguments
+if len(sys.argv) < 4:
+    sys.exit("Usage: python daily-weather-cleaner.py <input_filename> <input_subfolder> <output_subfolder>")
+
+_input_filename = sys.argv[1]
+_input_subfolder = sys.argv[2]
+_output_subfolder = sys.argv[3]
+
+# Directory globals
+INPUT_DIR = Path("data/raw/weather") / _input_subfolder
+OUTPUT_DIR = Path("data/staging/weather") / _output_subfolder
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# Extract year from the input filename (en_climate_daily_MB_<station-id>_yyyy_P1D.csv)
+_parts = _input_filename.replace(".csv", "").split("_")
+if len(_parts) < 5:
+    sys.exit(
+        f"Invalid input filename format: {_input_filename!r}. "
+        "Expected format: en_climate_daily_MB_<station-id>_yyyy_P1D.csv"
+    )
+_year = _parts[5]
 
 FALL = [9, 10]
 WINTER = [1, 2]
 SEASONS = {"Fall": FALL, "Winter": WINTER}
-
-SEASON = "Winter"  # Change this to "Fall" or "Winter" as needed
-
-OUTPUT_FILE_NAME = f"Daily-Weather-{SEASON}-2024.csv"
-
-INPUT_PATH = INPUT_DIR / INPUT_FILE_NAME
-OUTPUT_PATH = INPUT_DIR / OUTPUT_FILE_NAME
 
 MONTH_COLUMN = "Month"
 DATE_PARTS = ["Year", "Month", "Day"]
@@ -65,7 +77,10 @@ def clean_csv(input_path: Path, output_path: Path, season: str) -> None:
 
 
 def main() -> None:
-    clean_csv(INPUT_PATH, OUTPUT_PATH, SEASON)
+    input_path = INPUT_DIR / _input_filename
+    for season in SEASONS:
+        output_path = OUTPUT_DIR / f"Daily-Weather-{season}-{_year}.csv"
+        clean_csv(input_path, output_path, season)
 
 
 if __name__ == "__main__":
