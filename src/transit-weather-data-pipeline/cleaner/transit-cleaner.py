@@ -8,16 +8,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from utils import MONTH_FULL
 
 # Parse command-line arguments
-if len(sys.argv) < 4:
-    sys.exit("Usage: python transit-cleaner.py <input_filename> <input_subfolder> <output_subfolder>")
+if len(sys.argv) < 2:
+    sys.exit("Usage: python transit-cleaner.py <input_filename>")
 
 _input_filename = sys.argv[1]
-_input_subfolder = sys.argv[2]
-_output_subfolder = sys.argv[3]
 
 # Directory globals
-INPUT_DIR = Path("data/staging") / _input_subfolder
-OUTPUT_DIR = Path("data/processed") / _output_subfolder
+INPUT_DIR = Path("data/staging/transit")
+OUTPUT_DIR = Path("data/processed/transit")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Extract year and month from the input filename (on_time_performance_yyyy_mm.csv)

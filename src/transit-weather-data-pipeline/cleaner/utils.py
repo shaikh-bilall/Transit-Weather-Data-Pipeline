@@ -27,3 +27,14 @@ MONTH_FULL = {
     11: "November",
     12: "December",
 }
+
+MONTH_TO_SEASON = {
+    "Jan": "Winter",
+    "Feb": "Winter",
+    "Mar": "Winter",
+    "Apr": "Winter",
+    "Sep": "Fall",
+    "Oct": "Fall",
+    "Nov": "Fall",
+    "Dec": "Fall",
+}

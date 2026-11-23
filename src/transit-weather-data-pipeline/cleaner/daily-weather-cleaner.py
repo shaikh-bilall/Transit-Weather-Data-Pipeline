@@ -3,17 +3,17 @@ from pathlib import Path
 
 import pandas as pd
 
+from utils import MONTH_ABBR, MONTH_TO_SEASON
+
 # Parse command-line arguments
-if len(sys.argv) < 4:
-    sys.exit("Usage: python daily-weather-cleaner.py <input_filename> <input_subfolder> <output_subfolder>")
+if len(sys.argv) < 2:
+    sys.exit("Usage: python daily-weather-cleaner.py <input_filename>")
 
 _input_filename = sys.argv[1]
-_input_subfolder = sys.argv[2]
-_output_subfolder = sys.argv[3]
 
 # Directory globals
-INPUT_DIR = Path("data/raw/weather") / _input_subfolder
-OUTPUT_DIR = Path("data/staging/weather") / _output_subfolder
+INPUT_DIR = Path("data/raw/weather/daily")
+OUTPUT_DIR = Path("data/staging/weather/daily")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Extract year from the input filename (en_climate_daily_MB_<station-id>_yyyy_P1D.csv)
@@ -24,10 +24,6 @@ if len(_parts) < 5:
         "Expected format: en_climate_daily_MB_<station-id>_yyyy_P1D.csv"
     )
 _year = _parts[5]
-
-FALL = [9, 10]
-WINTER = [1, 2]
-SEASONS = {"Fall": FALL, "Winter": WINTER}
 
 MONTH_COLUMN = "Month"
 DATE_PARTS = ["Year", "Month", "Day"]
@@ -54,9 +50,6 @@ def clean_csv(input_path: Path, output_path: Path, season: str) -> None:
     if input_path.resolve() == output_path.resolve():
         sys.exit("Output path is the same as the input path; refusing to overwrite.")
 
-    if season not in SEASONS:
-        sys.exit(f"Unknown season '{season}'. Choose from: {list(SEASONS)}")
-
     df = pd.read_csv(input_path, encoding="utf-8-sig", low_memory=False)
     df.columns = df.columns.str.strip()
 
@@ -66,19 +59,21 @@ def clean_csv(input_path: Path, output_path: Path, season: str) -> None:
         sys.exit(f"Missing expected columns: {missing}")
 
     months = pd.to_numeric(df[MONTH_COLUMN], errors="coerce")
-    df = df[months.isin(SEASONS[season])].copy()
+    df["_Season"] = months.map(lambda m: MONTH_TO_SEASON.get(MONTH_ABBR.get(m)))
+    df = df[df["_Season"] == season].copy()
+    df = df.drop(columns=["_Season"])
 
     df["Date"] = pd.to_datetime(df[DATE_PARTS]).dt.strftime("%Y-%m-%d")
 
     df = df.rename(columns=COLUMN_MAP)[OUTPUT_ORDER]
     df.to_csv(output_path, index=False, encoding="utf-8-sig")
-    print(f"Season: {season} (months {SEASONS[season]})")
+    print(f"Season: {season}")
     print(f"Saved {len(df)} rows and {len(df.columns)} columns to {output_path}")
 
 
 def main() -> None:
     input_path = INPUT_DIR / _input_filename
-    for season in SEASONS:
+    for season in sorted(set(MONTH_TO_SEASON.values())):
         output_path = OUTPUT_DIR / f"Daily-Weather-{season}-{_year}.csv"
         clean_csv(input_path, output_path, season)
 
