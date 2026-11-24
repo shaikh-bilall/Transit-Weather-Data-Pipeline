@@ -3,13 +3,19 @@ import sys
 from pathlib import Path
 
 # Ensure the parent package is importable when running the script directly
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from utils import MONTH_FULL
 
 # Parse command-line arguments
 if len(sys.argv) < 2:
-    sys.exit("Usage: python transit-cleaner.py <input_filename>")
+    print(f"{'─' * 50}")
+    print(f"Transit Cleaner")
+    print(f"{'─' * 50}")
+    print(f"  Error:   Missing required argument: input_filename")
+    print(f"  Usage:   python transit-cleaner.py <input_filename>")
+    print(f"{'─' * 50}")
+    sys.exit(1)
 
 _input_filename = sys.argv[1]
 
@@ -21,14 +27,22 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # Extract year and month from the input filename (on_time_performance_yyyy_mm.csv)
 _parts = _input_filename.replace(".csv", "").split("_")
 if len(_parts) < 5:
-    sys.exit(
-        f"Invalid input filename format: {_input_filename!r}. "
-        "Expected format: on_time_performance_yyyy_mm.csv"
-    )
+    print(f"{'─' * 50}")
+    print(f"Transit Cleaner")
+    print(f"{'─' * 50}")
+    print(f"  Error:   Invalid input filename format: {_input_filename!r}")
+    print(f"  Expected: on_time_performance_yyyy_mm.csv")
+    print(f"{'─' * 50}")
+    sys.exit(1)
 _year = _parts[3]
 _month_num = int(_parts[4])
 if _month_num not in MONTH_FULL:
-    sys.exit(f"Invalid month number: {_month_num}. Expected 1–12.")
+    print(f"{'─' * 50}")
+    print(f"Transit Cleaner")
+    print(f"{'─' * 50}")
+    print(f"  Error:   Invalid month number: {_month_num}. Expected 1–12.")
+    print(f"{'─' * 50}")
+    sys.exit(1)
 _month_name = MONTH_FULL[_month_num]
 
 # Construct paths
@@ -136,101 +150,124 @@ def split_point(value):
 
 
 def main():
-    with open(
-        INPUT_FILE,
-        "r",
-        encoding="utf-8-sig",
-        errors="replace",
-        newline="",
-        buffering=1024 * 1024,
-    ) as infile:
-
-        # Find the real header and consume everything before it.
-        header, delimiter = find_header_and_delimiter(infile)
-
-        scheduled_idx = header.index(SCHEDULED_COL)
-        location_idx = header.index(LOCATION_COL)
-
-        # Build the replacement header.
-        # The original columns are removed and replaced in the same position.
-        output_header = []
-
-        for i, col in enumerate(header):
-            if i == scheduled_idx:
-                output_header.extend(["Scheduled Date", "Scheduled Time"])
-            elif i == location_idx:
-                output_header.extend(["Longitude", "Latitude"])
-            else:
-                output_header.append(col)
-
+    try:
         with open(
-            OUTPUT_FILE,
-            "w",
-            encoding="utf-8",
+            INPUT_FILE,
+            "r",
+            encoding="utf-8-sig",
+            errors="replace",
             newline="",
             buffering=1024 * 1024,
-        ) as outfile:
+        ) as infile:
 
-            writer = csv.writer(
-                outfile,
-                delimiter=delimiter,
-                quotechar='"',
-                quoting=csv.QUOTE_MINIMAL,
-                lineterminator="\n",
-            )
+            # Find the real header and consume everything before it.
+            header, delimiter = find_header_and_delimiter(infile)
 
-            writer.writerow(output_header)
+            scheduled_idx = header.index(SCHEDULED_COL)
+            location_idx = header.index(LOCATION_COL)
 
-            # Read one CSV record at a time.
-            reader = csv.reader(
-                infile,
-                delimiter=delimiter,
-                quotechar='"'
-            )
+            # Build the replacement header.
+            # The original columns are removed and replaced in the same position.
+            output_header = []
 
-            row_number = 1
+            for i, col in enumerate(header):
+                if i == scheduled_idx:
+                    output_header.extend(["Scheduled Date", "Scheduled Time"])
+                elif i == location_idx:
+                    output_header.extend(["Longitude", "Latitude"])
+                else:
+                    output_header.append(col)
 
-            for row in reader:
-                row_number += 1
+            with open(
+                OUTPUT_FILE,
+                "w",
+                encoding="utf-8",
+                newline="",
+                buffering=1024 * 1024,
+            ) as outfile:
 
-                if len(row) != len(header):
-                    raise RuntimeError(
-                        f"Row {row_number} has {len(row)} columns; "
-                        f"expected {len(header)}."
+                writer = csv.writer(
+                    outfile,
+                    delimiter=delimiter,
+                    quotechar='"',
+                    quoting=csv.QUOTE_MINIMAL,
+                    lineterminator="\n",
+                )
+
+                writer.writerow(output_header)
+
+                # Read one CSV record at a time.
+                reader = csv.reader(
+                    infile,
+                    delimiter=delimiter,
+                    quotechar='"'
+                )
+
+                row_number = 1
+
+                for row in reader:
+                    row_number += 1
+
+                    if len(row) != len(header):
+                        raise RuntimeError(
+                            f"Row {row_number} has {len(row)} columns; "
+                            f"expected {len(header)}."
+                        )
+
+                    scheduled_date, scheduled_clock = split_scheduled_time(
+                        row[scheduled_idx]
                     )
 
-                scheduled_date, scheduled_clock = split_scheduled_time(
-                    row[scheduled_idx]
-                )
+                    longitude, latitude = split_point(
+                        row[location_idx]
+                    )
 
-                longitude, latitude = split_point(
-                    row[location_idx]
-                )
+                    # Construct the output row, replacing each source column
+                    # with its two new columns at the same location.
+                    output_row = []
 
-                # Construct the output row, replacing each source column
-                # with its two new columns at the same location.
-                output_row = []
+                    for i, value in enumerate(row):
+                        if i == scheduled_idx:
+                            output_row.extend([
+                                scheduled_date,
+                                scheduled_clock,
+                            ])
+                        elif i == location_idx:
+                            output_row.extend([
+                                longitude,
+                                latitude,
+                            ])
+                        else:
+                            output_row.append(value)
 
-                for i, value in enumerate(row):
-                    if i == scheduled_idx:
-                        output_row.extend([
-                            scheduled_date,
-                            scheduled_clock,
-                        ])
-                    elif i == location_idx:
-                        output_row.extend([
-                            longitude,
-                            latitude,
-                        ])
-                    else:
-                        output_row.append(value)
+                    writer.writerow(output_row)
 
-                writer.writerow(output_row)
+    except RuntimeError as e:
+        print(f"{'─' * 50}")
+        print(f"Transit Cleaner")
+        print(f"{'─' * 50}")
+        print(f"  Error:   {e}")
+        print(f"{'─' * 50}")
+        sys.exit(1)
+    except FileNotFoundError:
+        print(f"{'─' * 50}")
+        print(f"Transit Cleaner")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Input file not found: {INPUT_FILE}")
+        print(f"{'─' * 50}")
+        sys.exit(1)
 
-    print(f"Done: {OUTPUT_FILE}")
-    print(f"Detected delimiter: {delimiter!r}")
-    print(f"Input columns:  {len(header)}")
-    print(f"Output columns: {len(output_header)}")
+    print(f"{'─' * 50}")
+    print(f"Transit Cleaner")
+    print(f"{'─' * 50}")
+    print(f"  Month:   {_month_name}")
+    print(f"  Year:    {_year}")
+    print(f"  Input:   {INPUT_FILE.name}")
+    print(f"  Output:  {OUTPUT_FILE.name}")
+    print(f"  Delimiter: {delimiter!r}")
+    print(f"  Input columns:  {len(header)}")
+    print(f"  Output columns: {len(output_header)}")
+    print(f"  Status:  Completed")
 
 
 if __name__ == "__main__":

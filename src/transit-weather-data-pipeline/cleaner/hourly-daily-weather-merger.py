@@ -5,13 +5,19 @@ import pandas as pd
 from pandas.errors import MergeError
 
 # Ensure the parent package is importable when running the script directly
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from utils import MONTH_ABBR, MONTH_TO_SEASON
 
 # Parse command-line arguments
 if len(sys.argv) < 2:
-    sys.exit("Usage: python hourly-daily-weather-merger.py <daily_filename>")
+    print(f"{'─' * 50}")
+    print(f"Weather Merger")
+    print(f"{'─' * 50}")
+    print(f"  Error:   Missing required argument: daily_filename")
+    print(f"  Usage:   python hourly-daily-weather-merger.py <daily_filename>")
+    print(f"{'─' * 50}")
+    sys.exit(1)
 
 _daily_filename = sys.argv[1]
 
@@ -25,17 +31,25 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 _filename_stem = _daily_filename.replace(".csv", "")
 _parts = _filename_stem.split("-")
 if len(_parts) < 4 or _parts[0] != "Daily" or _parts[1] != "Weather":
-    sys.exit(
-        f"Invalid daily filename format: {_daily_filename!r}. "
-        "Expected format: Daily-Weather-<Season>-<Year>.csv"
-    )
+    print(f"{'─' * 50}")
+    print(f"Weather Merger")
+    print(f"{'─' * 50}")
+    print(f"  Error:   Invalid daily filename format: {_daily_filename!r}")
+    print(f"  Expected: Daily-Weather-<Season>-<Year>.csv")
+    print(f"{'─' * 50}")
+    sys.exit(1)
 _season = _parts[2]
 _year = _parts[3]
 
 # Determine which months belong to the parsed season
 SEASON_MONTHS = [abbr for abbr, s in MONTH_TO_SEASON.items() if s == _season]
 if not SEASON_MONTHS:
-    sys.exit(f"No months found for season: {_season!r}")
+    print(f"{'─' * 50}")
+    print(f"Weather Merger")
+    print(f"{'─' * 50}")
+    print(f"  Error:   No months found for season: {_season!r}")
+    print(f"{'─' * 50}")
+    sys.exit(1)
 
 # Discover matching hourly files in the hourly staging directory
 def discover_hourly_files() -> list:
@@ -50,11 +64,15 @@ def discover_hourly_files() -> list:
 
 HOURLY_PATHS = discover_hourly_files()
 if not HOURLY_PATHS:
-    sys.exit(
-        f"No matching hourly files found in {HOURLY_INPUT_DIR} "
-        f"for season {_season!r} and year {_year!r}. "
-        f"Expected months: {SEASON_MONTHS}."
-    )
+    print(f"{'─' * 50}")
+    print(f"Weather Merger")
+    print(f"{'─' * 50}")
+    print(f"  Error:   No matching hourly files found in {HOURLY_INPUT_DIR}")
+    print(f"  Season:  {_season!r}")
+    print(f"  Year:    {_year!r}")
+    print(f"  Expected months: {SEASON_MONTHS}")
+    print(f"{'─' * 50}")
+    sys.exit(1)
 
 # Extract actual months covered by matched hourly files
 matched_months = []
@@ -82,7 +100,12 @@ def read_csv(path: Path) -> pd.DataFrame:
 def check_columns(df: pd.DataFrame, required: list, name: str) -> None:
     missing = [c for c in required if c not in df.columns]
     if missing:
-        sys.exit(f"{name} file is missing columns: {missing}")
+        print(f"{'─' * 50}")
+        print(f"Weather Merger")
+        print(f"{'─' * 50}")
+        print(f"  Error:   {name} file is missing columns: {missing}")
+        print(f"{'─' * 50}")
+        sys.exit(1)
 
 
 def build_output_path(hourly_path: Path) -> Path:
@@ -110,13 +133,23 @@ def merge_snow(hourly: pd.DataFrame, daily: pd.DataFrame) -> pd.DataFrame:
     try:
         return hourly.merge(daily_slim, on=JOIN_KEY, how="left", validate="many_to_one")
     except MergeError:
-        sys.exit(f"Daily file has more than one row per {JOIN_KEY}; cannot merge safely.")
+        print(f"{'─' * 50}")
+        print(f"Weather Merger")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Daily file has more than one row per {JOIN_KEY}; cannot merge safely.")
+        print(f"{'─' * 50}")
+        sys.exit(1)
 
 
 def process_hourly_file(hourly_path: Path, daily: pd.DataFrame) -> None:
     output_path = build_output_path(hourly_path)
     if output_path.resolve() == hourly_path.resolve():
-        sys.exit("Output path matches an input path; refusing to overwrite.")
+        print(f"{'─' * 50}")
+        print(f"Weather Merger")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Output path matches an input path; refusing to overwrite.")
+        print(f"{'─' * 50}")
+        sys.exit(1)
 
     hourly = read_csv(hourly_path)
     check_columns(hourly, [JOIN_KEY], f"Hourly ({hourly_path.name})")
@@ -125,7 +158,16 @@ def process_hourly_file(hourly_path: Path, daily: pd.DataFrame) -> None:
     merged.to_csv(output_path, index=False, encoding="utf-8-sig")
 
     unmatched = merged[SNOW_COLUMN].isna().sum()
-    print(f"{hourly_path.name}: saved {len(merged)} rows to {output_path.name}, rows with no snow value: {unmatched}")
+
+    print(f"{'─' * 50}")
+    print(f"Weather Merger")
+    print(f"{'─' * 50}")
+    print(f"  Season:  {_season}")
+    print(f"  Input:   {hourly_path.name}")
+    print(f"  Output:  {output_path.name}")
+    print(f"  Rows:    {len(merged)}")
+    print(f"  Missing snow: {unmatched}")
+    print(f"  Status:  Completed")
 
 
 def clean_and_merge(hourly_paths: list, daily_path: Path, months: list) -> None:

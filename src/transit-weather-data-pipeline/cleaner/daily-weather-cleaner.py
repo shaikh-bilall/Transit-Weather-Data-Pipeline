@@ -3,11 +3,20 @@ from pathlib import Path
 
 import pandas as pd
 
+# Ensure the parent package is importable when running the script directly
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from utils import MONTH_ABBR, MONTH_TO_SEASON
 
 # Parse command-line arguments
 if len(sys.argv) < 2:
-    sys.exit("Usage: python daily-weather-cleaner.py <input_filename>")
+    print(f"{'─' * 50}")
+    print(f"Daily Weather Cleaner")
+    print(f"{'─' * 50}")
+    print(f"  Error:   Missing required argument: input_filename")
+    print(f"  Usage:   python daily-weather-cleaner.py <input_filename>")
+    print(f"{'─' * 50}")
+    sys.exit(1)
 
 _input_filename = sys.argv[1]
 
@@ -19,10 +28,13 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # Extract year from the input filename (en_climate_daily_MB_<station-id>_yyyy_P1D.csv)
 _parts = _input_filename.replace(".csv", "").split("_")
 if len(_parts) < 5:
-    sys.exit(
-        f"Invalid input filename format: {_input_filename!r}. "
-        "Expected format: en_climate_daily_MB_<station-id>_yyyy_P1D.csv"
-    )
+    print(f"{'─' * 50}")
+    print(f"Daily Weather Cleaner")
+    print(f"{'─' * 50}")
+    print(f"  Error:   Invalid input filename format: {_input_filename!r}")
+    print(f"  Expected: en_climate_daily_MB_<station-id>_yyyy_P1D.csv")
+    print(f"{'─' * 50}")
+    sys.exit(1)
 _year = _parts[5]
 
 MONTH_COLUMN = "Month"
@@ -48,7 +60,12 @@ OUTPUT_ORDER = [
 
 def clean_csv(input_path: Path, output_path: Path, season: str) -> None:
     if input_path.resolve() == output_path.resolve():
-        sys.exit("Output path is the same as the input path; refusing to overwrite.")
+        print(f"{'─' * 50}")
+        print(f"Daily Weather Cleaner")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Output path is the same as the input path.")
+        print(f"{'─' * 50}")
+        sys.exit(1)
 
     df = pd.read_csv(input_path, encoding="utf-8-sig", low_memory=False)
     df.columns = df.columns.str.strip()
@@ -56,7 +73,12 @@ def clean_csv(input_path: Path, output_path: Path, season: str) -> None:
     required = list(COLUMN_MAP) + DATE_PARTS
     missing = [c for c in required if c not in df.columns]
     if missing:
-        sys.exit(f"Missing expected columns: {missing}")
+        print(f"{'─' * 50}")
+        print(f"Daily Weather Cleaner")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Missing expected columns: {missing}")
+        print(f"{'─' * 50}")
+        sys.exit(1)
 
     months = pd.to_numeric(df[MONTH_COLUMN], errors="coerce")
     df["_Season"] = months.map(lambda m: MONTH_TO_SEASON.get(MONTH_ABBR.get(m)))
@@ -67,8 +89,22 @@ def clean_csv(input_path: Path, output_path: Path, season: str) -> None:
 
     df = df.rename(columns=COLUMN_MAP)[OUTPUT_ORDER]
     df.to_csv(output_path, index=False, encoding="utf-8-sig")
-    print(f"Season: {season}")
-    print(f"Saved {len(df)} rows and {len(df.columns)} columns to {output_path}")
+
+    rows = len(df)
+    if rows == 0:
+        status = "No data for this season"
+    else:
+        status = "Completed"
+
+    print(f"{'─' * 50}")
+    print(f"Daily Weather Cleaner")
+    print(f"{'─' * 50}")
+    print(f"  Season:  {season}")
+    print(f"  Input:   {input_path.name}")
+    print(f"  Output:  {output_path.name}")
+    print(f"  Rows:    {rows}")
+    print(f"  Columns: {len(df.columns)}")
+    print(f"  Status:  {status}")
 
 
 def main() -> None:
