@@ -4,10 +4,10 @@ An academic year runs from September of the given year through April of the
 following year.  For example, passing 2023 downloads the months
 Sep-2023, Oct-2023, Nov-2023, Dec-2023, Jan-2024, Feb-2024, Mar-2024, Apr-2024.
 
-This script delegates to transit-download.py for each individual month.
+This script delegates to monthly-transit-download.py for each individual month.
 
 Usage:
-    python transit-download-academic-year.py 2023
+    python academic-year-transit-download.py 2023
 """
 
 import argparse
@@ -19,7 +19,7 @@ from pathlib import Path
 def parse_args(args=None):
     """Parse command-line arguments for the academic year."""
     parser = argparse.ArgumentParser(
-        description="Download Transit data for a full academic year (Sep–Apr)."
+        description="Download Transit data for a full academic year (Sep-Apr)."
     )
     parser.add_argument(
         "year",
@@ -45,7 +45,7 @@ def get_academic_year_months(year):
 
 
 def download_month(downloader_script, year, month):
-    """Call transit-download.py for a single month.
+    """Call monthly-transit-download.py for a single month.
 
     Returns the subprocess return code (0 on success).
     """
@@ -57,9 +57,9 @@ def download_month(downloader_script, year, month):
         "--month",
         str(month),
     ]
-    print(f"{'─' * 50}")
+    print("-" * 50)
     print(f"Downloading Transit data for {year}-{month:02d}")
-    print(f"{'─' * 50}")
+    print("-" * 50)
     result = subprocess.run(cmd)
     return result.returncode
 
@@ -69,18 +69,18 @@ def main(args=None):
     config = parse_args(args)
     year = config.year
 
-    # Locate the transit-download.py script (same directory)
+    # Locate the monthly-transit-download.py script (same directory)
     script_dir = Path(__file__).resolve().parent
-    downloader_script = script_dir / "transit-download.py"
+    downloader_script = script_dir / "monthly-transit-download.py"
 
     if not downloader_script.exists():
-        sys.exit(f"Error: transit-download.py not found at {downloader_script}")
+        sys.exit(f"Error: monthly-transit-download.py not found at {downloader_script}")
 
     months = get_academic_year_months(year)
-    print(f"{'─' * 50}")
+    print("-" * 50)
     print(f"Transit Academic Year Downloader")
-    print(f"{'─' * 50}")
-    print(f"  Academic year: {year} (Sep {year} – Apr {year + 1})")
+    print("-" * 50)
+    print(f"  Academic year: {year} (Sep {year} - Apr {year + 1})")
     print(f"  Months:        {len(months)}")
     for y, m in months:
         print(f"    {y}-{m:02d}")
@@ -94,17 +94,17 @@ def main(args=None):
             failed.append((y, m))
 
     # Summary
-    print(f"{'─' * 50}")
+    print("-" * 50)
     if failed:
         print(f"  Status:  {len(months) - len(failed)}/{len(months)} months downloaded")
         print(f"  Failed:  {len(failed)} month(s)")
         for y, m in failed:
             print(f"    {y}-{m:02d}")
-        print(f"{'─' * 50}")
+        print("-" * 50)
         sys.exit(1)
     else:
         print(f"  Status:  All {len(months)} months completed")
-    print(f"{'─' * 50}")
+    print("-" * 50)
 
 
 if __name__ == "__main__":

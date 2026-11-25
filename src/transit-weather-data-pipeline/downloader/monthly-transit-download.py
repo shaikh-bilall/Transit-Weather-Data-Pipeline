@@ -4,8 +4,8 @@ Downloads monthly ZIP archives from Azure Blob Storage, extracts the CSV,
 and saves it to the staging directory for the cleaning pipeline.
 
 Usage:
-    python transit-download.py --year 2023 --month 7
-    python transit-download.py --year 2023 --month July
+    python monthly-transit-download.py --year 2023 --month 7
+    python monthly-transit-download.py --year 2023 --month July
 """
 
 import argparse
@@ -74,7 +74,7 @@ def download_zip(url, dest_path):
     """Download a ZIP file from the given URL to dest_path.
 
     Returns:
-        tuple: (Path to ZIP file, status string — "downloaded" or "skipped")
+        tuple: (Path to ZIP file, status string - "downloaded" or "skipped")
 
     Raises:
         SystemExit: If the URL returns a 404 (dataset not found) or other HTTP error.
@@ -91,27 +91,27 @@ def download_zip(url, dest_path):
         urllib.request.urlretrieve(url, str(dest_path))
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            print(f"{'─' * 50}")
+            print("-" * 50)
             print(f"Transit Downloader")
-            print(f"{'─' * 50}")
-            print(f"  Error:   Dataset not found — URL returned 404 Not Found.")
+            print("-" * 50)
+            print(f"  Error:   Dataset not found - URL returned 404 Not Found.")
             print(f"  URL:     {url}")
             print(f"  Hint:    Check that the year and month are correct and that")
             print(f"           data is available for that period.")
-            print(f"{'─' * 50}")
+            print("-" * 50)
             sys.exit(1)
-        print(f"{'─' * 50}")
+        print("-" * 50)
         print(f"Transit Downloader")
-        print(f"{'─' * 50}")
+        print("-" * 50)
         print(f"  Error:   HTTP {e.code} while downloading: {e.reason}")
-        print(f"{'─' * 50}")
+        print("-" * 50)
         sys.exit(1)
     except urllib.error.URLError as e:
-        print(f"{'─' * 50}")
+        print("-" * 50)
         print(f"Transit Downloader")
-        print(f"{'─' * 50}")
+        print("-" * 50)
         print(f"  Error:   Network failure: {e.reason}")
-        print(f"{'─' * 50}")
+        print("-" * 50)
         sys.exit(1)
 
     print(f"  Downloaded: {dest_path.name}")
@@ -125,7 +125,7 @@ def extract_csv(zip_path, staging_dir):
     match the expected format: on_time_performance_yyyy_mm.csv
 
     Returns:
-        tuple: (Path to CSV file, status string — "extracted" or "skipped")
+        tuple: (Path to CSV file, status string - "extracted" or "skipped")
     """
     zip_path = Path(zip_path)
     staging_dir = Path(staging_dir)
@@ -135,11 +135,11 @@ def extract_csv(zip_path, staging_dir):
     zip_name = zip_path.stem  # e.g., on_time_performance_2023_07
     parts = zip_name.split("_")
     if len(parts) < 5:
-        print(f"{'─' * 50}")
+        print("-" * 50)
         print(f"Transit Downloader")
-        print(f"{'─' * 50}")
+        print("-" * 50)
         print(f"  Error:   Unexpected ZIP filename format: {zip_path.name}")
-        print(f"{'─' * 50}")
+        print("-" * 50)
         sys.exit(1)
     year = parts[3]
     month = parts[4]
@@ -157,23 +157,23 @@ def extract_csv(zip_path, staging_dir):
             # Find the CSV file inside the ZIP
             csv_files = [f for f in zf.namelist() if f.endswith(".csv")]
             if not csv_files:
-                print(f"{'─' * 50}")
+                print("-" * 50)
                 print(f"Transit Downloader")
-                print(f"{'─' * 50}")
+                print("-" * 50)
                 print(f"  Error:   No CSV file found inside {zip_path.name}.")
                 print(f"  Contents: {zf.namelist()}")
-                print(f"{'─' * 50}")
+                print("-" * 50)
                 sys.exit(1)
             # Extract the first (and typically only) CSV file
             csv_in_zip = csv_files[0]
             with zf.open(csv_in_zip) as src, open(csv_path, "wb") as dst:
                 dst.write(src.read())
     except zipfile.BadZipFile:
-        print(f"{'─' * 50}")
+        print("-" * 50)
         print(f"Transit Downloader")
-        print(f"{'─' * 50}")
+        print("-" * 50)
         print(f"  Error:   {zip_path.name} is not a valid ZIP file.")
-        print(f"{'─' * 50}")
+        print("-" * 50)
         sys.exit(1)
 
     print(f"  Extracted: {csv_filename}")
@@ -212,9 +212,9 @@ def main(args=None):
     else:
         status = "Completed"
 
-    print(f"{'─' * 50}")
+    print("-" * 50)
     print(f"Transit Downloader")
-    print(f"{'─' * 50}")
+    print("-" * 50)
     print(f"  Year:    {year}")
     print(f"  Month:   {month:02d}")
     print(f"  ZIP:     {zip_path.name}")

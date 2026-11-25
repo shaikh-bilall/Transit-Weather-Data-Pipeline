@@ -4,9 +4,11 @@ Tests argument parsing, URL construction, and error handling paths
 without requiring network access.
 """
 
+import io
 import sys
 import tempfile
 import zipfile
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 from unittest import TestCase
@@ -18,8 +20,8 @@ sys.path.insert(0, str(_downloader_dir))
 # Use importlib to import the hyphenated module
 import importlib.util
 _spec = importlib.util.spec_from_file_location(
-    "transit_download",
-    _downloader_dir / "transit-download.py",
+    "monthly_transit_download",
+    _downloader_dir / "monthly-transit-download.py",
 )
 transit_download = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(transit_download)
@@ -83,6 +85,7 @@ class TestDownloadZip(TestCase):
 
     def test_404_error(self):
         """A 404 response should exit with a clear message."""
+        output = io.StringIO()
         with mock.patch.object(
             transit_download.urllib.request,
             "urlretrieve",
@@ -90,20 +93,25 @@ class TestDownloadZip(TestCase):
                 "", 404, "Not Found", {}, None
             ),
         ):
-            with self.assertRaises(SystemExit) as cm:
-                transit_download.download_zip("http://example.com/file.zip", "/tmp/out.zip")
-            self.assertIn("not found", str(cm.exception).lower())
+            with redirect_stdout(output), self.assertRaises(SystemExit) as cm:
+                transit_download.download_zip(
+                    "http://example.com/file.zip", "/tmp/out.zip"
+                )
+        self.assertEqual(cm.exception.code, 1)
+        self.assertIn("not found", output.getvalue().lower())
 
     def test_network_error(self):
         """A network error should exit with a clear message."""
+        output = io.StringIO()
         with mock.patch.object(
             transit_download.urllib.request,
             "urlretrieve",
             side_effect=transit_download.urllib.error.URLError("Connection refused"),
         ):
-            with self.assertRaises(SystemExit) as cm:
+            with redirect_stdout(output), self.assertRaises(SystemExit) as cm:
                 transit_download.download_zip("http://example.com/file.zip", "/tmp/out.zip")
-            self.assertIn("network failure", str(cm.exception).lower())
+        self.assertEqual(cm.exception.code, 1)
+        self.assertIn("network failure", output.getvalue().lower())
 
 
 class TestExtractCsv(TestCase):
@@ -120,7 +128,8 @@ class TestExtractCsv(TestCase):
             with zipfile.ZipFile(zip_path, "w") as zf:
                 zf.writestr("data.csv", "col1,col2\n1,2\n")
 
-            csv_path = transit_download.extract_csv(zip_path, staging_dir)
+            csv_path, status = transit_download.extract_csv(zip_path, staging_dir)
+            self.assertEqual(status, "extracted")
             self.assertTrue(csv_path.exists())
             self.assertEqual(csv_path.name, "on_time_performance_2023_07.csv")
             self.assertEqual(csv_path.read_text(), "col1,col2\n1,2\n")
@@ -135,9 +144,11 @@ class TestExtractCsv(TestCase):
             with zipfile.ZipFile(zip_path, "w") as zf:
                 zf.writestr("data.txt", "not a csv\n")
 
-            with self.assertRaises(SystemExit) as cm:
+            output = io.StringIO()
+            with redirect_stdout(output), self.assertRaises(SystemExit) as cm:
                 transit_download.extract_csv(zip_path, staging_dir)
-            self.assertIn("no csv file found", str(cm.exception).lower())
+            self.assertEqual(cm.exception.code, 1)
+            self.assertIn("no csv file found", output.getvalue().lower())
 
     def test_bad_zip_file(self):
         """An invalid ZIP file should exit with an error."""
@@ -149,9 +160,11 @@ class TestExtractCsv(TestCase):
             # Write garbage data
             zip_path.write_bytes(b"not a zip file")
 
-            with self.assertRaises(SystemExit) as cm:
+            output = io.StringIO()
+            with redirect_stdout(output), self.assertRaises(SystemExit) as cm:
                 transit_download.extract_csv(zip_path, staging_dir)
-            self.assertIn("not a valid zip file", str(cm.exception).lower())
+            self.assertEqual(cm.exception.code, 1)
+            self.assertIn("not a valid zip file", output.getvalue().lower())
 
 
 if __name__ == "__main__":
