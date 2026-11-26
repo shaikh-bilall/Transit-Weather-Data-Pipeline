@@ -1,3 +1,4 @@
+import argparse
 import sys
 from pathlib import Path
 
@@ -9,81 +10,34 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from utils import MONTH_ABBR, MONTH_TO_SEASON
 
-# Parse command-line arguments
-if len(sys.argv) < 2:
-    print(f"{'─' * 50}")
-    print(f"Weather Merger")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Missing required argument: daily_filename")
-    print(f"  Usage:   python hourly-daily-weather-merger.py <daily_filename>")
-    print(f"{'─' * 50}")
-    sys.exit(1)
 
-_daily_filename = sys.argv[1]
+def parse_args(args=None):
+    parser = argparse.ArgumentParser(
+        description="Merge hourly weather data with daily snowfall data."
+    )
+    parser.add_argument(
+        "--daily-filename",
+        required=True,
+        help="Input daily weather CSV filename in data/staging/weather/daily",
+    )
+    return parser.parse_args(args)
+
 
 # Hardcoded directory globals
 DAILY_INPUT_DIR = Path("data/staging/weather/daily")
 HOURLY_INPUT_DIR = Path("data/staging/weather/hourly")
 OUTPUT_DIR = Path("data/processed/weather")
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-# Parse year and season from the daily filename (e.g., Daily-Weather-Fall-2023.csv)
-_filename_stem = _daily_filename.replace(".csv", "")
-_parts = _filename_stem.split("-")
-if len(_parts) < 4 or _parts[0] != "Daily" or _parts[1] != "Weather":
-    print(f"{'─' * 50}")
-    print(f"Weather Merger")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Invalid daily filename format: {_daily_filename!r}")
-    print(f"  Expected: Daily-Weather-<Season>-<Year>.csv")
-    print(f"{'─' * 50}")
-    sys.exit(1)
-_season = _parts[2]
-_year = _parts[3]
-
-# Determine which months belong to the parsed season
-SEASON_MONTHS = [abbr for abbr, s in MONTH_TO_SEASON.items() if s == _season]
-if not SEASON_MONTHS:
-    print(f"{'─' * 50}")
-    print(f"Weather Merger")
-    print(f"{'─' * 50}")
-    print(f"  Error:   No months found for season: {_season!r}")
-    print(f"{'─' * 50}")
-    sys.exit(1)
 
 # Discover matching hourly files in the hourly staging directory
-def discover_hourly_files() -> list:
-    """Scan hourly staging dir for files matching the parsed year and season months."""
+def discover_hourly_files(year: str, season_months: list) -> list:
+    """Scan hourly staging dir for files matching the year and season months."""
     matched = []
-    for month_abbr in SEASON_MONTHS:
-        expected = f"Hourly-Weather-{month_abbr}-{_year}.csv"
+    for month_abbr in season_months:
+        expected = f"Hourly-Weather-{month_abbr}-{year}.csv"
         candidate = HOURLY_INPUT_DIR / expected
         if candidate.exists():
             matched.append(candidate)
     return matched
-
-HOURLY_PATHS = discover_hourly_files()
-if not HOURLY_PATHS:
-    print(f"{'─' * 50}")
-    print(f"Weather Merger")
-    print(f"{'─' * 50}")
-    print(f"  Error:   No matching hourly files found in {HOURLY_INPUT_DIR}")
-    print(f"  Season:  {_season!r}")
-    print(f"  Year:    {_year!r}")
-    print(f"  Expected months: {SEASON_MONTHS}")
-    print(f"{'─' * 50}")
-    sys.exit(1)
-
-# Extract actual months covered by matched hourly files
-matched_months = []
-for path in HOURLY_PATHS:
-    # Parse month abbreviation from filename: Hourly-Weather-{MonthAbbr}-{Year}.csv
-    stem = path.stem  # e.g., "Hourly-Weather-Sep-2023"
-    file_parts = stem.split("-")
-    if len(file_parts) >= 3:
-        matched_months.append(file_parts[2])
-
-DAILY_PATH = DAILY_INPUT_DIR / _daily_filename
 
 JOIN_KEY = "Date"
 SNOW_COLUMN = "Snow On Ground (cm)"
@@ -141,7 +95,7 @@ def merge_snow(hourly: pd.DataFrame, daily: pd.DataFrame) -> pd.DataFrame:
         sys.exit(1)
 
 
-def process_hourly_file(hourly_path: Path, daily: pd.DataFrame) -> None:
+def process_hourly_file(hourly_path: Path, daily: pd.DataFrame, season: str) -> None:
     output_path = build_output_path(hourly_path)
     if output_path.resolve() == hourly_path.resolve():
         print(f"{'─' * 50}")
@@ -162,7 +116,7 @@ def process_hourly_file(hourly_path: Path, daily: pd.DataFrame) -> None:
     print(f"{'─' * 50}")
     print(f"Weather Merger")
     print(f"{'─' * 50}")
-    print(f"  Season:  {_season}")
+    print(f"  Season:  {season}")
     print(f"  Input:   {hourly_path.name}")
     print(f"  Output:  {output_path.name}")
     print(f"  Rows:    {len(merged)}")
@@ -170,7 +124,9 @@ def process_hourly_file(hourly_path: Path, daily: pd.DataFrame) -> None:
     print(f"  Status:  Completed")
 
 
-def clean_and_merge(hourly_paths: list, daily_path: Path, months: list) -> None:
+def clean_and_merge(
+    hourly_paths: list, daily_path: Path, months: list, season: str
+) -> None:
     daily = read_csv(daily_path)
     check_columns(daily, [JOIN_KEY, SNOW_COLUMN], "Daily")
 
@@ -178,11 +134,61 @@ def clean_and_merge(hourly_paths: list, daily_path: Path, months: list) -> None:
     daily_filtered = filter_daily_by_months(daily, months)
 
     for hourly_path in hourly_paths:
-        process_hourly_file(hourly_path, daily_filtered)
+        process_hourly_file(hourly_path, daily_filtered, season)
 
 
-def main() -> None:
-    clean_and_merge(HOURLY_PATHS, DAILY_PATH, matched_months)
+def main(args=None) -> None:
+    config = parse_args(args)
+    daily_filename = config.daily_filename
+
+    # Parse year and season from the daily filename (e.g., Daily-Weather-Fall-2023.csv)
+    filename_stem = daily_filename.replace(".csv", "")
+    parts = filename_stem.split("-")
+    if len(parts) < 4 or parts[0] != "Daily" or parts[1] != "Weather":
+        print(f"{'─' * 50}")
+        print(f"Weather Merger")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Invalid daily filename format: {daily_filename!r}")
+        print(f"  Expected: Daily-Weather-<Season>-<Year>.csv")
+        print(f"{'─' * 50}")
+        sys.exit(1)
+    season = parts[2]
+    year = parts[3]
+
+    # Determine which months belong to the parsed season
+    season_months = [abbr for abbr, value in MONTH_TO_SEASON.items() if value == season]
+    if not season_months:
+        print(f"{'─' * 50}")
+        print(f"Weather Merger")
+        print(f"{'─' * 50}")
+        print(f"  Error:   No months found for season: {season!r}")
+        print(f"{'─' * 50}")
+        sys.exit(1)
+
+    hourly_paths = discover_hourly_files(year, season_months)
+    if not hourly_paths:
+        print(f"{'─' * 50}")
+        print(f"Weather Merger")
+        print(f"{'─' * 50}")
+        print(f"  Error:   No matching hourly files found in {HOURLY_INPUT_DIR}")
+        print(f"  Season:  {season!r}")
+        print(f"  Year:    {year!r}")
+        print(f"  Expected months: {season_months}")
+        print(f"{'─' * 50}")
+        sys.exit(1)
+
+    # Extract actual months covered by matched hourly files
+    matched_months = []
+    for path in hourly_paths:
+        # Parse month abbreviation from filename: Hourly-Weather-{MonthAbbr}-{Year}.csv
+        stem = path.stem  # e.g., "Hourly-Weather-Sep-2023"
+        file_parts = stem.split("-")
+        if len(file_parts) >= 3:
+            matched_months.append(file_parts[2])
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    daily_path = DAILY_INPUT_DIR / daily_filename
+    clean_and_merge(hourly_paths, daily_path, matched_months, season)
 
 
 if __name__ == "__main__":

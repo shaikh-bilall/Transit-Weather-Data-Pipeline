@@ -1,3 +1,4 @@
+import argparse
 import sys
 from pathlib import Path
 
@@ -8,57 +9,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from utils import MONTH_ABBR
 
-# Parse command-line arguments
-if len(sys.argv) < 2:
-    print(f"{'─' * 50}")
-    print(f"Hourly Weather Cleaner")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Missing required argument: input_filename")
-    print(f"  Usage:   python hourly-weather-cleaner.py <input_filename>")
-    print(f"{'─' * 50}")
-    sys.exit(1)
 
-_input_filename = sys.argv[1]
+def parse_args(args=None):
+    parser = argparse.ArgumentParser(
+        description="Clean hourly Environment Canada weather data."
+    )
+    parser.add_argument(
+        "--input-filename",
+        required=True,
+        help="Input hourly weather CSV filename in data/raw/weather/hourly",
+    )
+    return parser.parse_args(args)
+
 
 # Directory globals
 INPUT_DIR = Path("data/raw/weather/hourly")
 OUTPUT_DIR = Path("data/staging/weather/hourly")
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-# Extract month and year from the input filename (en_climate_hourly_MB_<station-id>_mm-yyyy_P1H.csv)
-_parts = _input_filename.replace(".csv", "").split("_")
-if len(_parts) < 7:
-    print(f"{'─' * 50}")
-    print(f"Hourly Weather Cleaner")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Invalid input filename format: {_input_filename!r}")
-    print(f"  Expected: en_climate_hourly_MB_<station-id>_mm-yyyy_P1H.csv")
-    print(f"{'─' * 50}")
-    sys.exit(1)
-_mm_yyyy = _parts[5]
-_mm_yyyy_parts = _mm_yyyy.split("-")
-if len(_mm_yyyy_parts) != 2:
-    print(f"{'─' * 50}")
-    print(f"Hourly Weather Cleaner")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Invalid month-year segment: {_mm_yyyy!r} in filename {_input_filename!r}")
-    print(f"  Expected: mm-yyyy")
-    print(f"{'─' * 50}")
-    sys.exit(1)
-_month_num = int(_mm_yyyy_parts[0])
-_year = _mm_yyyy_parts[1]
-if _month_num not in MONTH_ABBR:
-    print(f"{'─' * 50}")
-    print(f"Hourly Weather Cleaner")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Invalid month number: {_month_num}. Expected 1–12.")
-    print(f"{'─' * 50}")
-    sys.exit(1)
-_month_abbr = MONTH_ABBR[_month_num]
-
-# Construct paths
-INPUT_PATH = INPUT_DIR / _input_filename
-OUTPUT_PATH = OUTPUT_DIR / f"Hourly-Weather-{_month_abbr}-{_year}.csv"
 
 # noinspection SpellCheckingInspection
 COLUMN_MAP = {
@@ -87,7 +53,9 @@ OUTPUT_ORDER = [
 ]
 
 
-def clean_csv(input_path: Path, output_path: Path) -> None:
+def clean_csv(
+    input_path: Path, output_path: Path, month_abbr: str, year: str
+) -> None:
     if input_path.resolve() == output_path.resolve():
         print(f"{'─' * 50}")
         print(f"Hourly Weather Cleaner")
@@ -117,8 +85,8 @@ def clean_csv(input_path: Path, output_path: Path) -> None:
     print(f"{'─' * 50}")
     print(f"Hourly Weather Cleaner")
     print(f"{'─' * 50}")
-    print(f"  Month:   {_month_abbr}")
-    print(f"  Year:    {_year}")
+    print(f"  Month:   {month_abbr}")
+    print(f"  Year:    {year}")
     print(f"  Input:   {input_path.name}")
     print(f"  Output:  {output_path.name}")
     print(f"  Rows:    {len(df)}")
@@ -126,8 +94,49 @@ def clean_csv(input_path: Path, output_path: Path) -> None:
     print(f"  Status:  Completed")
 
 
-def main() -> None:
-    clean_csv(INPUT_PATH, OUTPUT_PATH)
+def main(args=None) -> None:
+    config = parse_args(args)
+    input_filename = config.input_filename
+
+    # Extract month and year from the input filename
+    # (en_climate_hourly_MB_<station-id>_mm-yyyy_P1H.csv)
+    parts = input_filename.replace(".csv", "").split("_")
+    if len(parts) < 7:
+        print(f"{'─' * 50}")
+        print(f"Hourly Weather Cleaner")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Invalid input filename format: {input_filename!r}")
+        print(f"  Expected: en_climate_hourly_MB_<station-id>_mm-yyyy_P1H.csv")
+        print(f"{'─' * 50}")
+        sys.exit(1)
+    month_year = parts[5]
+    month_year_parts = month_year.split("-")
+    if len(month_year_parts) != 2:
+        print(f"{'─' * 50}")
+        print(f"Hourly Weather Cleaner")
+        print(f"{'─' * 50}")
+        print(
+            f"  Error:   Invalid month-year segment: {month_year!r} "
+            f"in filename {input_filename!r}"
+        )
+        print(f"  Expected: mm-yyyy")
+        print(f"{'─' * 50}")
+        sys.exit(1)
+    month_num = int(month_year_parts[0])
+    year = month_year_parts[1]
+    if month_num not in MONTH_ABBR:
+        print(f"{'─' * 50}")
+        print(f"Hourly Weather Cleaner")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Invalid month number: {month_num}. Expected 1–12.")
+        print(f"{'─' * 50}")
+        sys.exit(1)
+    month_abbr = MONTH_ABBR[month_num]
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    input_path = INPUT_DIR / input_filename
+    output_path = OUTPUT_DIR / f"Hourly-Weather-{month_abbr}-{year}.csv"
+    clean_csv(input_path, output_path, month_abbr, year)
 
 
 if __name__ == "__main__":

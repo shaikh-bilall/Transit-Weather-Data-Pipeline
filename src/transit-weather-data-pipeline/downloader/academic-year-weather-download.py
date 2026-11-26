@@ -5,7 +5,7 @@ following year. The downloader fetches daily data for both calendar years and
 hourly data for each month in the academic year.
 
 Usage:
-    python academic-year-weather-download.py 2023
+    python academic-year-weather-download.py --year 2023
 """
 
 import argparse
@@ -25,8 +25,9 @@ def parse_args(args=None):
         description="Download weather data for a full academic year (Sep-Apr)."
     )
     parser.add_argument(
-        "year",
+        "--year",
         type=int,
+        required=True,
         help="Starting year of the academic year (e.g., 2023 downloads Sep-2023 to Apr-2024)",
     )
     parser.add_argument(

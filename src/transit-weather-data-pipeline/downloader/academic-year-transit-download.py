@@ -1,13 +1,13 @@
 """Download Transit On-Time Performance data for an entire academic year.
 
 An academic year runs from September of the given year through April of the
-following year.  For example, passing 2023 downloads the months
+following year.  For example, passing --year 2023 downloads the months
 Sep-2023, Oct-2023, Nov-2023, Dec-2023, Jan-2024, Feb-2024, Mar-2024, Apr-2024.
 
 This script delegates to monthly-transit-download.py for each individual month.
 
 Usage:
-    python academic-year-transit-download.py 2023
+    python academic-year-transit-download.py --year 2023
 """
 
 import argparse
@@ -22,8 +22,9 @@ def parse_args(args=None):
         description="Download Transit data for a full academic year (Sep-Apr)."
     )
     parser.add_argument(
-        "year",
+        "--year",
         type=int,
+        required=True,
         help="Starting year of the academic year (e.g., 2023 downloads Sep-2023 to Apr-2024)",
     )
     return parser.parse_args(args)

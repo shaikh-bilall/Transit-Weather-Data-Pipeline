@@ -1,3 +1,4 @@
+import argparse
 import csv
 import sys
 from pathlib import Path
@@ -7,47 +8,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from utils import MONTH_FULL
 
-# Parse command-line arguments
-if len(sys.argv) < 2:
-    print(f"{'─' * 50}")
-    print(f"Transit Cleaner")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Missing required argument: input_filename")
-    print(f"  Usage:   python transit-cleaner.py <input_filename>")
-    print(f"{'─' * 50}")
-    sys.exit(1)
 
-_input_filename = sys.argv[1]
+def parse_args(args=None):
+    parser = argparse.ArgumentParser(
+        description="Clean a monthly Transit CSV file."
+    )
+    parser.add_argument(
+        "--input-filename",
+        required=True,
+        help="Input Transit CSV filename in data/staging/transit",
+    )
+    return parser.parse_args(args)
+
 
 # Directory globals
 INPUT_DIR = Path("data/staging/transit")
 OUTPUT_DIR = Path("data/processed/transit")
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-# Extract year and month from the input filename (on_time_performance_yyyy_mm.csv)
-_parts = _input_filename.replace(".csv", "").split("_")
-if len(_parts) < 5:
-    print(f"{'─' * 50}")
-    print(f"Transit Cleaner")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Invalid input filename format: {_input_filename!r}")
-    print(f"  Expected: on_time_performance_yyyy_mm.csv")
-    print(f"{'─' * 50}")
-    sys.exit(1)
-_year = _parts[3]
-_month_num = int(_parts[4])
-if _month_num not in MONTH_FULL:
-    print(f"{'─' * 50}")
-    print(f"Transit Cleaner")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Invalid month number: {_month_num}. Expected 1–12.")
-    print(f"{'─' * 50}")
-    sys.exit(1)
-_month_name = MONTH_FULL[_month_num]
-
-# Construct paths
-INPUT_FILE = INPUT_DIR / _input_filename
-OUTPUT_FILE = OUTPUT_DIR / f"Transit-{_month_name}-{_year}.csv"
 
 # Names used to find the real header row.
 SCHEDULED_COL = "Scheduled Time"
@@ -149,10 +125,38 @@ def split_point(value):
     return longitude, latitude
 
 
-def main():
+def main(args=None):
+    config = parse_args(args)
+    input_filename = config.input_filename
+
+    # Extract year and month from the input filename (on_time_performance_yyyy_mm.csv)
+    parts = input_filename.replace(".csv", "").split("_")
+    if len(parts) < 5:
+        print(f"{'─' * 50}")
+        print(f"Transit Cleaner")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Invalid input filename format: {input_filename!r}")
+        print(f"  Expected: on_time_performance_yyyy_mm.csv")
+        print(f"{'─' * 50}")
+        sys.exit(1)
+    year = parts[3]
+    month_num = int(parts[4])
+    if month_num not in MONTH_FULL:
+        print(f"{'─' * 50}")
+        print(f"Transit Cleaner")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Invalid month number: {month_num}. Expected 1–12.")
+        print(f"{'─' * 50}")
+        sys.exit(1)
+    month_name = MONTH_FULL[month_num]
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    input_file = INPUT_DIR / input_filename
+    output_file = OUTPUT_DIR / f"Transit-{month_name}-{year}.csv"
+
     try:
         with open(
-            INPUT_FILE,
+            input_file,
             "r",
             encoding="utf-8-sig",
             errors="replace",
@@ -179,7 +183,7 @@ def main():
                     output_header.append(col)
 
             with open(
-                OUTPUT_FILE,
+                output_file,
                 "w",
                 encoding="utf-8",
                 newline="",
@@ -253,17 +257,17 @@ def main():
         print(f"{'─' * 50}")
         print(f"Transit Cleaner")
         print(f"{'─' * 50}")
-        print(f"  Error:   Input file not found: {INPUT_FILE}")
+        print(f"  Error:   Input file not found: {input_file}")
         print(f"{'─' * 50}")
         sys.exit(1)
 
     print(f"{'─' * 50}")
     print(f"Transit Cleaner")
     print(f"{'─' * 50}")
-    print(f"  Month:   {_month_name}")
-    print(f"  Year:    {_year}")
-    print(f"  Input:   {INPUT_FILE.name}")
-    print(f"  Output:  {OUTPUT_FILE.name}")
+    print(f"  Month:   {month_name}")
+    print(f"  Year:    {year}")
+    print(f"  Input:   {input_file.name}")
+    print(f"  Output:  {output_file.name}")
     print(f"  Delimiter: {delimiter!r}")
     print(f"  Input columns:  {len(header)}")
     print(f"  Output columns: {len(output_header)}")

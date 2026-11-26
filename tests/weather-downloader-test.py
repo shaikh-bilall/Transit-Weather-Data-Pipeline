@@ -270,23 +270,35 @@ class TestHourlyDownloadCsv(TestCase):
 
 class TestAcademicYearParseArgs(TestCase):
     def test_start_year_and_default_station_id(self):
-        args = academic_year_download.parse_args(["2023"])
+        args = academic_year_download.parse_args(["--year", "2023"])
 
         self.assertEqual(args.year, 2023)
         self.assertIsNone(args.station_id)
 
     def test_custom_station_id(self):
-        args = academic_year_download.parse_args(["2023", "--station-id", "12345"])
+        args = academic_year_download.parse_args(
+            ["--year", "2023", "--station-id", "12345"]
+        )
 
         self.assertEqual(args.station_id, 12345)
 
+    def test_missing_year_is_rejected(self):
+        with self.assertRaises(SystemExit):
+            academic_year_download.parse_args(["--station-id", "12345"])
+
+    def test_positional_year_is_rejected(self):
+        with self.assertRaises(SystemExit):
+            academic_year_download.parse_args(["2023"])
+
     def test_invalid_start_year_is_rejected(self):
         with self.assertRaises(SystemExit):
-            academic_year_download.parse_args(["9999"])
+            academic_year_download.parse_args(["--year", "9999"])
 
     def test_non_positive_station_id_is_rejected(self):
         with self.assertRaises(SystemExit):
-            academic_year_download.parse_args(["2023", "--station-id", "0"])
+            academic_year_download.parse_args(
+                ["--year", "2023", "--station-id", "0"]
+            )
 
 
 class TestAcademicYearSchedule(TestCase):
@@ -311,7 +323,7 @@ class TestAcademicYearSchedule(TestCase):
             "run",
             return_value=mock.Mock(returncode=0),
         ) as run:
-            academic_year_download.main(["2023"])
+            academic_year_download.main(["--year", "2023"])
 
         daily_script = str(_downloader_dir / "daily-weather-download.py")
         hourly_script = str(_downloader_dir / "hourly-weather-download.py")
@@ -332,7 +344,9 @@ class TestAcademicYearSchedule(TestCase):
             "run",
             return_value=mock.Mock(returncode=0),
         ) as run:
-            academic_year_download.main(["2023", "--station-id", "12345"])
+            academic_year_download.main(
+                ["--year", "2023", "--station-id", "12345"]
+            )
 
         self.assertEqual(run.call_count, 10)
         for call in run.call_args_list:
@@ -347,7 +361,7 @@ class TestAcademicYearSchedule(TestCase):
         ) as run:
             output = io.StringIO()
             with redirect_stdout(output), self.assertRaises(SystemExit) as error:
-                academic_year_download.main(["2023"])
+                academic_year_download.main(["--year", "2023"])
 
         self.assertEqual(error.exception.code, 1)
         self.assertEqual(run.call_count, 10)

@@ -1,3 +1,4 @@
+import argparse
 import sys
 from pathlib import Path
 
@@ -8,34 +9,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from utils import MONTH_ABBR, MONTH_TO_SEASON
 
-# Parse command-line arguments
-if len(sys.argv) < 2:
-    print(f"{'─' * 50}")
-    print(f"Daily Weather Cleaner")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Missing required argument: input_filename")
-    print(f"  Usage:   python daily-weather-cleaner.py <input_filename>")
-    print(f"{'─' * 50}")
-    sys.exit(1)
 
-_input_filename = sys.argv[1]
+def parse_args(args=None):
+    parser = argparse.ArgumentParser(
+        description="Clean daily Environment Canada weather data."
+    )
+    parser.add_argument(
+        "--input-filename",
+        required=True,
+        help="Input daily weather CSV filename in data/raw/weather/daily",
+    )
+    return parser.parse_args(args)
+
 
 # Directory globals
 INPUT_DIR = Path("data/raw/weather/daily")
 OUTPUT_DIR = Path("data/staging/weather/daily")
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-# Extract year from the input filename (en_climate_daily_MB_<station-id>_yyyy_P1D.csv)
-_parts = _input_filename.replace(".csv", "").split("_")
-if len(_parts) < 5:
-    print(f"{'─' * 50}")
-    print(f"Daily Weather Cleaner")
-    print(f"{'─' * 50}")
-    print(f"  Error:   Invalid input filename format: {_input_filename!r}")
-    print(f"  Expected: en_climate_daily_MB_<station-id>_yyyy_P1D.csv")
-    print(f"{'─' * 50}")
-    sys.exit(1)
-_year = _parts[5]
 
 MONTH_COLUMN = "Month"
 DATE_PARTS = ["Year", "Month", "Day"]
@@ -107,10 +96,26 @@ def clean_csv(input_path: Path, output_path: Path, season: str) -> None:
     print(f"  Status:  {status}")
 
 
-def main() -> None:
-    input_path = INPUT_DIR / _input_filename
+def main(args=None) -> None:
+    config = parse_args(args)
+    input_filename = config.input_filename
+
+    # Extract year from the input filename (en_climate_daily_MB_<station-id>_yyyy_P1D.csv)
+    parts = input_filename.replace(".csv", "").split("_")
+    if len(parts) < 5:
+        print(f"{'─' * 50}")
+        print(f"Daily Weather Cleaner")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Invalid input filename format: {input_filename!r}")
+        print(f"  Expected: en_climate_daily_MB_<station-id>_yyyy_P1D.csv")
+        print(f"{'─' * 50}")
+        sys.exit(1)
+    year = parts[5]
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    input_path = INPUT_DIR / input_filename
     for season in sorted(set(MONTH_TO_SEASON.values())):
-        output_path = OUTPUT_DIR / f"Daily-Weather-{season}-{_year}.csv"
+        output_path = OUTPUT_DIR / f"Daily-Weather-{season}-{year}.csv"
         clean_csv(input_path, output_path, season)
 
 
