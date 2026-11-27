@@ -130,8 +130,21 @@ def download_csv(url, dest_dir=DATA_DIR):
 def main(args=None):
     """Download and report one daily CSV year."""
     config = parse_args(args)
-    url = get_download_url(config.year, config.station_id)
-    destination, status = download_csv(url, DATA_DIR)
+    dest_dir = Path(DATA_DIR)
+    existing_files = sorted(
+        path
+        for path in dest_dir.glob(
+            f"en_climate_daily_*_{config.year}_P1D.csv"
+        )
+        if path.is_file()
+    )
+    if existing_files:
+        destination = existing_files[0]
+        print(f"  Skipped: {destination.name} already exists.")
+        status = "skipped"
+    else:
+        url = get_download_url(config.year, config.station_id)
+        destination, status = download_csv(url, dest_dir)
 
     print(f"{'─' * 50}")
     print("Daily Weather Downloader")

@@ -114,6 +114,20 @@ class TestDailyDownloadCsv(TestCase):
             self.assertEqual(destination.read_bytes(), b"existing")
             response.read.assert_not_called()
 
+    def test_main_skips_existing_file_without_http_request(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            destination = Path(tmpdir) / "en_climate_daily_MB_502S001_2023_P1D.csv"
+            destination.write_bytes(b"existing")
+            response = self._response()
+            with mock.patch.object(daily_download, "DATA_DIR", Path(tmpdir)):
+                with mock.patch.object(
+                    daily_download.urllib.request, "urlopen", return_value=response
+                ) as urlopen:
+                    with redirect_stdout(io.StringIO()):
+                        daily_download.main(["--year", "2023"])
+
+            urlopen.assert_not_called()
+
     def test_http_error_is_reported_without_partial_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             error = daily_download.urllib.error.HTTPError(
@@ -231,6 +245,20 @@ class TestHourlyDownloadCsv(TestCase):
             self.assertEqual(status, "skipped")
             self.assertEqual(destination.read_bytes(), b"existing")
             response.read.assert_not_called()
+
+    def test_main_skips_existing_file_without_http_request(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            destination = Path(tmpdir) / "en_climate_hourly_MB_502S001_07-2023_P1H.csv"
+            destination.write_bytes(b"existing")
+            response = self._response()
+            with mock.patch.object(hourly_download, "DATA_DIR", Path(tmpdir)):
+                with mock.patch.object(
+                    hourly_download.urllib.request, "urlopen", return_value=response
+                ) as urlopen:
+                    with redirect_stdout(io.StringIO()):
+                        hourly_download.main(["--year", "2023", "--month", "7"])
+
+            urlopen.assert_not_called()
 
     def test_http_error_is_reported_without_partial_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
