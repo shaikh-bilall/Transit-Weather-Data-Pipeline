@@ -1,3 +1,26 @@
+from pathlib import Path
+
+
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+
+TRANSIT_DIRS = {
+    "raw": DATA_DIR / "raw" / "transit",
+    "staging": DATA_DIR / "staging" / "transit",
+    "processed": DATA_DIR / "processed" / "transit",
+}
+
+WEATHER_DIRS = {
+    "raw": DATA_DIR / "raw" / "weather",
+    "staging": DATA_DIR / "staging" / "weather",
+    "processed": DATA_DIR / "processed" / "weather",
+}
+
+PASSUP_DIRS = {
+    "raw": DATA_DIR / "raw" / "passup",
+    "staging": DATA_DIR / "staging" / "passup",
+    "processed": DATA_DIR / "processed" / "passup",
+}
+
 MONTH_ABBR = {
     1: "Jan",
     2: "Feb",

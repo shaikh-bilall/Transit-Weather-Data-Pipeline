@@ -86,6 +86,50 @@ class TestPipelineCleanerOverwrite(TestCase):
             )
 
 
+class TestTransitAcademicPipeline(TestCase):
+    def test_academic_year_uses_transit_pipeline_exporter(self):
+        with mock.patch.object(
+            pipeline_main, "run_script", return_value=True
+        ) as run_script:
+            report = pipeline_main.RunReport("Transit test")
+            pipeline_main.run_transit_academic(2023, report)
+
+        self.assertEqual(run_script.call_args.args[0].name, "transit-pipeline.py")
+        self.assertEqual(run_script.call_args.args[1], ["2023"])
+        self.assertEqual(report.failures, [])
+
+
+class TestWeatherAcademicPipeline(TestCase):
+    def test_academic_year_uses_weather_pipeline_exporter(self):
+        with mock.patch.object(
+            pipeline_main, "run_script", return_value=True
+        ) as run_script:
+            report = pipeline_main.RunReport("Weather test")
+            pipeline_main.run_weather_academic(2023, report)
+
+        self.assertEqual(run_script.call_args.args[0].name, "weather-pipeline.py")
+        self.assertEqual(run_script.call_args.args[1], ["2023"])
+        self.assertEqual(report.failures, [])
+        self.assertEqual(len(report.final_files), 8)
+
+
+class TestPassupAcademicPipeline(TestCase):
+    def test_academic_year_uses_passup_pipeline_exporter(self):
+        with mock.patch.object(
+            pipeline_main, "run_script", return_value=True
+        ) as run_script:
+            report = pipeline_main.RunReport("Pass-up test")
+            pipeline_main.run_passup(2023, report)
+
+        self.assertEqual(run_script.call_args.args[0].name, "passup-pipeline.py")
+        self.assertEqual(run_script.call_args.args[1], ["2023"])
+        self.assertEqual(report.failures, [])
+        self.assertEqual(len(report.final_files), 8)
+        self.assertTrue(
+            all(path.parent == pipeline_main.PROCESSED_PASSUP for path in report.final_files)
+        )
+
+
 class TestPassupDownloadFlow(TestCase):
     def test_passup_is_available_in_monthly_dataset_menu(self):
         with (
@@ -127,15 +171,17 @@ class TestPassupDownloadFlow(TestCase):
             pipeline_main.download_flow()
 
         self.assertEqual(run_passup.call_args.args[0], 2023)
-        self.assertEqual(run_passup.call_args.kwargs, {"end_year": 2024})
+        self.assertEqual(run_passup.call_args.kwargs, {})
 
     def test_runner_downloads_and_cleans_requested_year(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             raw_dir = root / "raw-passup"
             staging_dir = root / "staging-passup"
+            processed_dir = root / "processed-passup"
             snapshot = raw_dir / "Transit_Pass-ups_20261128.csv"
-            output = staging_dir / "PassUp-2023.csv"
+            staging_output = staging_dir / "PassUp-Jul-2023.csv"
+            output = processed_dir / "PassUp-Jul-2023-by-Neighborhood.csv"
 
             def run_script(script, args, label):
                 if script.name == "passup-download.py":
@@ -143,12 +189,16 @@ class TestPassupDownloadFlow(TestCase):
                     snapshot.touch()
                 elif script.name == "passup-cleaner.py":
                     staging_dir.mkdir(parents=True)
+                    staging_output.touch()
+                elif script.name == "passup-neighborhood-merger.py":
+                    processed_dir.mkdir(parents=True)
                     output.touch()
                 return True
 
             with (
                 mock.patch.object(pipeline_main, "RAW_PASSUP", raw_dir),
                 mock.patch.object(pipeline_main, "STAGING_PASSUP", staging_dir),
+                mock.patch.object(pipeline_main, "PROCESSED_PASSUP", processed_dir),
                 mock.patch.object(
                     pipeline_main, "run_script", side_effect=run_script
                 ) as run,
@@ -158,10 +208,14 @@ class TestPassupDownloadFlow(TestCase):
 
             self.assertEqual(
                 [call.args[1] for call in run.call_args_list],
-                [["--year", "2023", "--month", "7"], ["--year", "2023"]],
+                [
+                    ["--year", "2023", "--month", "7"],
+                    ["--year", "2023", "--month", "7"],
+                    ["--input-filename", "PassUp-Jul-2023.csv"],
+                ],
             )
             self.assertEqual(report.final_files, [output])
-            self.assertEqual(report.supporting_files, [snapshot])
+            self.assertEqual(report.supporting_files, [snapshot, staging_output])
             self.assertEqual(report.failures, [])
 
 

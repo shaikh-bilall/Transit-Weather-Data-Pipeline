@@ -15,14 +15,17 @@ def parse_args(args=None):
     parser.add_argument(
         "--input-filename",
         required=True,
-        help="Input pass-up CSV filename in data/staging/passup",
+        help="Monthly pass-up CSV filename in data/staging/passup",
     )
     return parser.parse_args(args)
 
 
-INPUT_DIR = Path("data/staging/passup")
-NEIGHBORHOODS_CSV = Path("data/raw/neighborhood/Neighbourhood.csv")
-OUTPUT_DIR = Path("data/processed/passup")
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+INPUT_DIR = PROJECT_ROOT / "data" / "staging" / "passup"
+NEIGHBORHOODS_CSV = (
+    PROJECT_ROOT / "data" / "raw" / "neighborhood" / "Neighbourhood.csv"
+)
+OUTPUT_DIR = PROJECT_ROOT / "data" / "processed" / "passup"
 
 NAME_COL = "Name"
 GEOM_COL = "Location"
@@ -71,12 +74,20 @@ def main(args=None):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     try:
+        if not INPUT_DIR.is_dir():
+            raise FileNotFoundError(f"Pass-up input directory not found: {INPUT_DIR}.")
+        if not input_path.is_file():
+            raise FileNotFoundError(f"Pass-up input file not found: {input_path}.")
+        if not NEIGHBORHOODS_CSV.is_file():
+            raise FileNotFoundError(
+                f"Neighborhood input file not found: {NEIGHBORHOODS_CSV}."
+            )
         result, invalid_count = match_neighborhoods(input_path, output_path)
-    except FileNotFoundError as error:
+    except OSError as error:
         print(f"{'─' * 50}")
         print("PassUp Neighborhood Lookup")
         print(f"{'─' * 50}")
-        print(f"  Error:   File not found: {error.filename}")
+        print(f"  Error:   {error}")
         print(f"{'─' * 50}")
         sys.exit(1)
     except KeyError as error:

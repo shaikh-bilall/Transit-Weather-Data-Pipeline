@@ -1,4 +1,4 @@
-"""Split the downloaded all-time pass-up CSV into yearly files."""
+"""Clean downloaded pass-up records for one calendar month."""
 
 import argparse
 import csv
@@ -6,6 +6,10 @@ import re
 import sys
 from datetime import date, datetime
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from utils import MONTH_ABBR  # noqa: E402
 
 
 RAW_DIR = Path(__file__).resolve().parents[3] / "data" / "raw" / "passup"
@@ -17,40 +21,26 @@ ROUTE_NUMBER_COLUMN = "Route Number"
 ROUTE_DESTINATION_COLUMN = "Route Destination"
 LOCATION_COLUMN = "Location"
 FILENAME_PATTERN = re.compile(r"Transit_Pass-ups_(\d{8})\.csv")
-YEAR_PATTERN = re.compile(r"(\d{4})(?:-(\d{4}))?")
-
-
-def parse_years(value):
-    """Parse one calendar year or an inclusive YYYY-YYYY range."""
-    match = YEAR_PATTERN.fullmatch(value.strip())
-    if match is None:
-        raise argparse.ArgumentTypeError(
-            "Use a year (YYYY) or an inclusive year range (YYYY-YYYY)."
-        )
-
-    start_year = int(match.group(1))
-    end_year = int(match.group(2) or start_year)
-    if start_year < 1 or end_year > 9999:
-        raise argparse.ArgumentTypeError("Years must be between 0001 and 9999.")
-    if start_year > end_year:
-        raise argparse.ArgumentTypeError("The start year must not exceed the end year.")
-
-    return list(range(start_year, end_year + 1))
 
 
 def parse_args(args=None):
     parser = argparse.ArgumentParser(
-        description="Split downloaded Transit Pass-Ups data into yearly CSV files."
+        description="Clean downloaded Transit Pass-Ups data for one month."
     )
     parser.add_argument(
         "--year",
-        type=parse_years,
+        type=int,
         required=True,
-        help="Year or inclusive range of years to extract (e.g., 2023 or 2020-2023)",
+        help="Calendar year to extract (e.g., 2023)",
     )
-    config = parser.parse_args(args)
-    config.years = config.year
-    return config
+    parser.add_argument(
+        "--month",
+        type=int,
+        choices=range(1, 13),
+        required=True,
+        help="Calendar month to extract (1-12)",
+    )
+    return parser.parse_args(args)
 
 
 def find_input_file(raw_dir):
@@ -72,12 +62,17 @@ def find_input_file(raw_dir):
 
 
 def _record_year(value):
+    """Return the calendar year in one of the source timestamp formats."""
+    return _record_date(value).year
+
+
+def _record_date(value):
     value = value.strip()
     try:
-        return datetime.strptime(value, "%m/%d/%Y %I:%M:%S %p").year
+        return datetime.strptime(value, "%m/%d/%Y %I:%M:%S %p")
     except ValueError:
         try:
-            return date.fromisoformat(value[:10]).year
+            return date.fromisoformat(value[:10])
         except ValueError as error:
             raise RuntimeError(
                 f"Invalid {TIME_COLUMN} value: {value!r}."
@@ -106,68 +101,54 @@ def split_point(value):
     return longitude, latitude
 
 
-def clean_passups(input_path, years, output_dir):
-    """Write requested years, replacing Location with numeric coordinates."""
+def output_filename(year, month):
+    """Return the staged filename for one calendar month."""
+    return f"PassUp-{MONTH_ABBR[month]}-{year}.csv"
+
+
+def clean_passups(input_path, year, month, output_dir):
+    """Write one month of pass-ups, replacing Location with coordinates."""
     input_path = Path(input_path) if input_path is not None else None
     output_dir = Path(output_dir)
-    requested_years = list(dict.fromkeys(years))
-    results = {}
-    if not requested_years:
-        return results
-    existing_years = {
-        year
-        for year in requested_years
-        if (output_dir / f"PassUp-{year:04d}.csv").exists()
-    }
-    if input_path is None:
-        raise FileNotFoundError("No downloaded pass-up CSV was found.")
+    if input_path is None or not input_path.is_file():
+        raise FileNotFoundError(f"Pass-up input file not found: {input_path}.")
 
+    output_path = output_dir / output_filename(year, month)
+    was_existing = output_path.exists()
     output_dir.mkdir(parents=True, exist_ok=True)
-    output_files = {}
 
-    try:
-        with input_path.open(
-            "r", encoding="utf-8-sig", errors="replace", newline=""
-        ) as infile:
-            reader = csv.reader(infile)
-            header = next(reader, None)
-            if not header:
-                raise RuntimeError("The input CSV is empty or has no header row.")
+    with input_path.open(
+        "r", encoding="utf-8-sig", errors="replace", newline=""
+    ) as infile:
+        reader = csv.reader(infile)
+        header = next(reader, None)
+        if not header:
+            raise RuntimeError("The input CSV is empty or has no header row.")
 
-            normalized_header = [column.strip().lstrip("\ufeff") for column in header]
-            for column in (
-                TIME_COLUMN,
-                ROUTE_NUMBER_COLUMN,
-                ROUTE_DESTINATION_COLUMN,
-                LOCATION_COLUMN,
-            ):
-                if column not in normalized_header:
-                    raise RuntimeError(f"Missing expected column: {column!r}.")
-            time_index = normalized_header.index(TIME_COLUMN)
-            route_number_index = normalized_header.index(ROUTE_NUMBER_COLUMN)
-            route_destination_index = normalized_header.index(
-                ROUTE_DESTINATION_COLUMN
-            )
-            location_index = normalized_header.index(LOCATION_COLUMN)
+        normalized_header = [column.strip().lstrip("\ufeff") for column in header]
+        for column in (
+            TIME_COLUMN,
+            ROUTE_NUMBER_COLUMN,
+            ROUTE_DESTINATION_COLUMN,
+            LOCATION_COLUMN,
+        ):
+            if column not in normalized_header:
+                raise RuntimeError(f"Missing expected column: {column!r}.")
+        time_index = normalized_header.index(TIME_COLUMN)
+        route_number_index = normalized_header.index(ROUTE_NUMBER_COLUMN)
+        route_destination_index = normalized_header.index(ROUTE_DESTINATION_COLUMN)
+        location_index = normalized_header.index(LOCATION_COLUMN)
 
-            output_header = []
-            for index, column in enumerate(header):
-                if index == location_index:
-                    output_header.extend(["Longitude", "Latitude"])
-                else:
-                    output_header.append(column)
+        output_header = []
+        for index, column in enumerate(header):
+            if index == location_index:
+                output_header.extend(["Longitude", "Latitude"])
+            else:
+                output_header.append(column)
 
-            writers = {}
-            for year in requested_years:
-                output_path = output_dir / f"PassUp-{year:04d}.csv"
-                output_file = output_path.open("w", encoding="utf-8", newline="")
-                output_files[year] = output_file
-                writer = csv.writer(output_file, lineterminator="\n")
-                writer.writerow(output_header)
-                writers[year] = writer
-                results[year] = (
-                    "replaced" if year in existing_years else "created"
-                )
+        with output_path.open("w", encoding="utf-8", newline="") as output_file:
+            writer = csv.writer(output_file, lineterminator="\n")
+            writer.writerow(output_header)
 
             for row_number, row in enumerate(reader, start=2):
                 if len(row) != len(header):
@@ -180,8 +161,8 @@ def clean_passups(input_path, years, output_dir):
                     or not row[route_destination_index].strip()
                 ):
                     continue
-                year = _record_year(row[time_index])
-                if year in writers:
+                record_date = _record_date(row[time_index])
+                if record_date.year == year and record_date.month == month:
                     longitude, latitude = split_point(row[location_index])
                     output_row = []
                     for index, value in enumerate(row):
@@ -189,12 +170,9 @@ def clean_passups(input_path, years, output_dir):
                             output_row.extend([longitude, latitude])
                         else:
                             output_row.append(value)
-                    writers[year].writerow(output_row)
-    finally:
-        for output_file in output_files.values():
-            output_file.close()
+                    writer.writerow(output_row)
 
-    return results
+    return "replaced" if was_existing else "created"
 
 
 def main(args=None):
@@ -209,7 +187,7 @@ def main(args=None):
             raise FileNotFoundError(
                 f"No dated pass-up CSV found in {RAW_DIR}."
             )
-        results = clean_passups(input_path, config.years, OUTPUT_DIR)
+        status = clean_passups(input_path, config.year, config.month, OUTPUT_DIR)
     except (OSError, RuntimeError) as error:
         print(f"  Error:  {error}")
         print("-" * 50)
@@ -217,8 +195,8 @@ def main(args=None):
 
     if input_path is not None:
         print(f"  Input:  {input_path}")
-    for year, status in results.items():
-        print(f"  {year}: {status} — {OUTPUT_DIR / f'PassUp-{year:04d}.csv'}")
+    output_path = OUTPUT_DIR / output_filename(config.year, config.month)
+    print(f"  {config.year}-{config.month:02d}: {status} — {output_path}")
     print("-" * 50)
 
 

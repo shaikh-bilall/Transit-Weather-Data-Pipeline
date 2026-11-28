@@ -20,6 +20,11 @@ def parse_args(args=None):
         required=True,
         help="Input daily weather CSV filename in data/staging/weather/daily",
     )
+    parser.add_argument(
+        "--month",
+        type=int,
+        help="Process only this month (1-12); by default, process the whole season",
+    )
     return parser.parse_args(args)
 
 
@@ -29,8 +34,15 @@ HOURLY_INPUT_DIR = Path("data/staging/weather/hourly")
 OUTPUT_DIR = Path("data/processed/weather")
 
 # Discover matching hourly files in the hourly staging directory
-def discover_hourly_files(year: str, season_months: list) -> list:
+def discover_hourly_files(year: str, season_months: list, month: int | None = None) -> list:
     """Scan hourly staging dir for files matching the year and season months."""
+    if month is not None:
+        month_abbr = MONTH_ABBR.get(month)
+        if month_abbr not in season_months:
+            return []
+        candidate = HOURLY_INPUT_DIR / f"Hourly-Weather-{month_abbr}-{year}.csv"
+        return [candidate] if candidate.is_file() else []
+
     matched = []
     for month_abbr in season_months:
         expected = f"Hourly-Weather-{month_abbr}-{year}.csv"
@@ -140,6 +152,13 @@ def clean_and_merge(
 def main(args=None) -> None:
     config = parse_args(args)
     daily_filename = config.daily_filename
+    if config.month is not None and not 1 <= config.month <= 12:
+        print(f"{'─' * 50}")
+        print("Weather Merger")
+        print(f"{'─' * 50}")
+        print(f"  Error:   Month must be between 1 and 12, got {config.month}.")
+        print(f"{'─' * 50}")
+        sys.exit(1)
 
     # Parse year and season from the daily filename (e.g., Daily-Weather-Fall-2023.csv)
     filename_stem = daily_filename.replace(".csv", "")
@@ -165,7 +184,8 @@ def main(args=None) -> None:
         print(f"{'─' * 50}")
         sys.exit(1)
 
-    hourly_paths = discover_hourly_files(year, season_months)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    hourly_paths = discover_hourly_files(year, season_months, config.month)
     if not hourly_paths:
         print(f"{'─' * 50}")
         print(f"Weather Merger")
@@ -173,7 +193,10 @@ def main(args=None) -> None:
         print(f"  Error:   No matching hourly files found in {HOURLY_INPUT_DIR}")
         print(f"  Season:  {season!r}")
         print(f"  Year:    {year!r}")
-        print(f"  Expected months: {season_months}")
+        if config.month is not None:
+            print(f"  Month:   {config.month!r}")
+        else:
+            print(f"  Expected months: {season_months}")
         print(f"{'─' * 50}")
         sys.exit(1)
 
@@ -186,7 +209,6 @@ def main(args=None) -> None:
         if len(file_parts) >= 3:
             matched_months.append(file_parts[2])
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     daily_path = DAILY_INPUT_DIR / daily_filename
     clean_and_merge(hourly_paths, daily_path, matched_months, season)
 

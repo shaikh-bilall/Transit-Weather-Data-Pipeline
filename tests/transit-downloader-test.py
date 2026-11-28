@@ -26,51 +26,6 @@ _spec = importlib.util.spec_from_file_location(
 transit_download = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(transit_download)
 
-_academic_year_spec = importlib.util.spec_from_file_location(
-    "academic_year_transit_download",
-    _downloader_dir / "academic-year-transit-download.py",
-)
-academic_year_download = importlib.util.module_from_spec(_academic_year_spec)
-_academic_year_spec.loader.exec_module(academic_year_download)
-
-
-class TestAcademicYearParseArgs(TestCase):
-    def test_named_year_is_accepted(self):
-        config = academic_year_download.parse_args(["--year", "2023"])
-
-        self.assertEqual(config.year, 2023)
-
-    def test_missing_year_is_rejected(self):
-        with self.assertRaises(SystemExit):
-            academic_year_download.parse_args([])
-
-    def test_positional_year_is_rejected(self):
-        with self.assertRaises(SystemExit):
-            academic_year_download.parse_args(["2023"])
-
-
-class TestAcademicYearWrapper(TestCase):
-    def test_main_passes_named_year_and_month_options_to_child(self):
-        with mock.patch.object(
-            academic_year_download.subprocess,
-            "run",
-            return_value=mock.Mock(returncode=0),
-        ) as run:
-            academic_year_download.main(["--year", "2023"])
-
-        expected_commands = [
-            [
-                sys.executable,
-                str(_downloader_dir / "monthly-transit-download.py"),
-                "--year",
-                str(year),
-                "--month",
-                str(month),
-            ]
-            for year, month in academic_year_download.get_academic_year_months(2023)
-        ]
-        self.assertEqual([call.args[0] for call in run.call_args_list], expected_commands)
-
 
 class TestParseArgs(TestCase):
     """Test the argument parsing function."""

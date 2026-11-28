@@ -22,19 +22,23 @@ _spec.loader.exec_module(passup_cleaner)
 
 
 class TestParseArgs(TestCase):
-    def test_single_year_is_accepted(self):
-        config = passup_cleaner.parse_args(["--year", "2023"])
+    def test_year_and_month_are_accepted(self):
+        config = passup_cleaner.parse_args(
+            ["--year", "2023", "--month", "9"]
+        )
 
-        self.assertEqual(config.years, [2023])
+        self.assertEqual(config.year, 2023)
+        self.assertEqual(config.month, 9)
 
-    def test_year_range_is_accepted(self):
-        config = passup_cleaner.parse_args(["--year", "2021-2023"])
-
-        self.assertEqual(config.years, [2021, 2022, 2023])
-
-    def test_reversed_year_range_is_rejected(self):
+    def test_month_is_required(self):
         with self.assertRaises(SystemExit):
-            passup_cleaner.parse_args(["--year", "2023-2021"])
+            passup_cleaner.parse_args(["--year", "2023"])
+
+    def test_invalid_month_is_rejected(self):
+        with self.assertRaises(SystemExit):
+            passup_cleaner.parse_args(
+                ["--year", "2023", "--month", "13"]
+            )
 
     def test_output_directory_is_staging_passup(self):
         expected = (
@@ -67,13 +71,12 @@ class TestCleanPassups(TestCase):
             2017,
         )
 
-    def test_main_finds_download_and_processes_requested_year(self):
+    def test_main_finds_download_and_processes_requested_month(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             raw_dir = root / "raw"
             output_dir = root / "processed"
             raw_dir.mkdir()
-            output_dir.mkdir()
             (raw_dir / "Transit_Pass-ups_20250101.csv").write_text(
                 "Pass-Up ID,Time,Route Number,Route Destination,Location\n"
                 'one,09/19/2017 07:14:00 AM,15,Downtown,"POINT (-97.132 49.807)"\n',
@@ -85,16 +88,17 @@ class TestCleanPassups(TestCase):
                 mock.patch.object(passup_cleaner, "OUTPUT_DIR", output_dir),
                 redirect_stdout(io.StringIO()),
             ):
-                passup_cleaner.main(["--year", "2017"])
+                passup_cleaner.main(["--year", "2017", "--month", "9"])
 
             self.assertEqual(
-                (output_dir / "PassUp-2017.csv").read_text(encoding="utf-8"),
+                (output_dir / "PassUp-Sep-2017.csv").read_text(encoding="utf-8"),
                 "Pass-Up ID,Time,Route Number,Route Destination,"
                 "Longitude,Latitude\n"
                 "one,09/19/2017 07:14:00 AM,15,Downtown,-97.132,49.807\n",
             )
+            self.assertTrue(output_dir.is_dir())
 
-    def test_splits_requested_years_into_separate_files(self):
+    def test_processes_only_the_requested_month(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             input_path = root / "input.csv"
@@ -107,24 +111,16 @@ class TestCleanPassups(TestCase):
                 encoding="utf-8",
             )
 
-            result = passup_cleaner.clean_passups(
-                input_path, [2022, 2023], output_dir
-            )
+            result = passup_cleaner.clean_passups(input_path, 2023, 1, output_dir)
 
-            self.assertEqual(result, {2022: "created", 2023: "created"})
+            self.assertEqual(result, "created")
             self.assertEqual(
-                (output_dir / "PassUp-2022.csv").read_text(encoding="utf-8"),
-                "Pass-Up ID,Time,Route Number,Route Destination,"
-                "Longitude,Latitude\n"
-                "one,2022-12-31T23:59:00.000,15,Downtown,-97.132,49.807\n",
-            )
-            self.assertEqual(
-                (output_dir / "PassUp-2023.csv").read_text(encoding="utf-8"),
+                (output_dir / "PassUp-Jan-2023.csv").read_text(encoding="utf-8"),
                 "Pass-Up ID,Time,Route Number,Route Destination,"
                 "Longitude,Latitude\n"
                 "two,2023-01-01T00:01:00.000,16,Airport,-97.133,49.808\n",
             )
-            self.assertFalse((output_dir / "PassUp-2024.csv").exists())
+            self.assertEqual(list(output_dir.iterdir()), [output_dir / "PassUp-Jan-2023.csv"])
 
     def test_rows_with_null_route_number_or_destination_are_excluded(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -140,10 +136,10 @@ class TestCleanPassups(TestCase):
                 encoding="utf-8",
             )
 
-            passup_cleaner.clean_passups(input_path, [2023], output_dir)
+            passup_cleaner.clean_passups(input_path, 2023, 1, output_dir)
 
             self.assertEqual(
-                (output_dir / "PassUp-2023.csv").read_text(encoding="utf-8"),
+                (output_dir / "PassUp-Jan-2023.csv").read_text(encoding="utf-8"),
                 "Pass-Up ID,Time,Route Number,Route Destination,"
                 "Longitude,Latitude\n"
                 "valid,2023-01-01T00:01:00.000,15,Downtown,-97.132,49.807\n",
@@ -161,23 +157,23 @@ class TestCleanPassups(TestCase):
                 encoding="utf-8",
             )
 
-            passup_cleaner.clean_passups(input_path, [2023], output_dir)
+            passup_cleaner.clean_passups(input_path, 2023, 1, output_dir)
 
             self.assertEqual(
-                (output_dir / "PassUp-2023.csv").read_text(encoding="utf-8"),
+                (output_dir / "PassUp-Jan-2023.csv").read_text(encoding="utf-8"),
                 "Pass-Up ID,Time,Route Number,Route Destination,"
                 "Longitude,Latitude,Other\n"
                 "one,2023-01-01T00:01:00.000,15,Downtown,"
                 "-97.132,49.807,value\n",
             )
 
-    def test_existing_year_is_replaced(self):
+    def test_existing_month_is_replaced(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             input_path = root / "input.csv"
             output_dir = root / "processed"
             output_dir.mkdir()
-            existing = output_dir / "PassUp-2023.csv"
+            existing = output_dir / "PassUp-Jan-2023.csv"
             existing.write_text(
                 "Pass-Up ID,Time\n"
                 "keep,2023-01-01T00:01:00.000\n",
@@ -190,18 +186,16 @@ class TestCleanPassups(TestCase):
                 encoding="utf-8",
             )
 
-            result = passup_cleaner.clean_passups(
-                input_path, [2023, 2024], output_dir
-            )
+            result = passup_cleaner.clean_passups(input_path, 2023, 1, output_dir)
 
-            self.assertEqual(result, {2023: "replaced", 2024: "created"})
+            self.assertEqual(result, "replaced")
             self.assertEqual(
                 existing.read_text(encoding="utf-8"),
                 "Pass-Up ID,Time,Route Number,Route Destination,"
                 "Longitude,Latitude\n"
                 "one,2023-01-01T00:01:00.000,16,Airport,-97.132,49.807\n",
             )
-            self.assertTrue((output_dir / "PassUp-2024.csv").exists())
+            self.assertFalse((output_dir / "PassUp-Jan-2024.csv").exists())
 
     def test_missing_time_column_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -210,7 +204,7 @@ class TestCleanPassups(TestCase):
             input_path.write_text("Pass-Up ID\none\n", encoding="utf-8")
 
             with self.assertRaisesRegex(RuntimeError, "Time"):
-                passup_cleaner.clean_passups(input_path, [2023], root / "processed")
+                passup_cleaner.clean_passups(input_path, 2023, 1, root / "processed")
 
     def test_missing_location_column_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -223,7 +217,22 @@ class TestCleanPassups(TestCase):
             )
 
             with self.assertRaisesRegex(RuntimeError, "Location"):
-                passup_cleaner.clean_passups(input_path, [2023], root / "staging")
+                passup_cleaner.clean_passups(input_path, 2023, 1, root / "staging")
+
+    def test_missing_raw_directory_fails_loudly(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            raw_dir = root / "missing-raw"
+            output_dir = root / "staging"
+            with (
+                mock.patch.object(passup_cleaner, "RAW_DIR", raw_dir),
+                mock.patch.object(passup_cleaner, "OUTPUT_DIR", output_dir),
+                redirect_stdout(io.StringIO()),
+            ):
+                with self.assertRaises(SystemExit):
+                    passup_cleaner.main(["--year", "2023", "--month", "9"])
+
+            self.assertFalse(output_dir.exists())
 
 
 if __name__ == "__main__":

@@ -27,9 +27,6 @@ def _load_downloader(module_name, filename):
 
 daily_download = _load_downloader("daily_weather_download", "daily-weather-download.py")
 hourly_download = _load_downloader("hourly_weather_download", "hourly-weather-download.py")
-academic_year_download = _load_downloader(
-    "academic_year_weather_download", "academic-year-weather-download.py"
-)
 
 
 class TestDailyParseArgs(TestCase):
@@ -294,109 +291,6 @@ class TestHourlyDownloadCsv(TestCase):
 
             self.assertIn("Network failure", output.getvalue())
             self.assertEqual(list(Path(tmpdir).iterdir()), [])
-
-
-class TestAcademicYearParseArgs(TestCase):
-    def test_start_year_and_default_station_id(self):
-        args = academic_year_download.parse_args(["--year", "2023"])
-
-        self.assertEqual(args.year, 2023)
-        self.assertIsNone(args.station_id)
-
-    def test_custom_station_id(self):
-        args = academic_year_download.parse_args(
-            ["--year", "2023", "--station-id", "12345"]
-        )
-
-        self.assertEqual(args.station_id, 12345)
-
-    def test_missing_year_is_rejected(self):
-        with self.assertRaises(SystemExit):
-            academic_year_download.parse_args(["--station-id", "12345"])
-
-    def test_positional_year_is_rejected(self):
-        with self.assertRaises(SystemExit):
-            academic_year_download.parse_args(["2023"])
-
-    def test_invalid_start_year_is_rejected(self):
-        with self.assertRaises(SystemExit):
-            academic_year_download.parse_args(["--year", "9999"])
-
-    def test_non_positive_station_id_is_rejected(self):
-        with self.assertRaises(SystemExit):
-            academic_year_download.parse_args(
-                ["--year", "2023", "--station-id", "0"]
-            )
-
-
-class TestAcademicYearSchedule(TestCase):
-    def test_months_run_from_september_through_april(self):
-        self.assertEqual(
-            academic_year_download.get_academic_year_months(2023),
-            [
-                (2023, 9),
-                (2023, 10),
-                (2023, 11),
-                (2023, 12),
-                (2024, 1),
-                (2024, 2),
-                (2024, 3),
-                (2024, 4),
-            ],
-        )
-
-    def test_main_runs_two_daily_and_eight_hourly_downloads(self):
-        with mock.patch.object(
-            academic_year_download.subprocess,
-            "run",
-            return_value=mock.Mock(returncode=0),
-        ) as run:
-            academic_year_download.main(["--year", "2023"])
-
-        daily_script = str(_downloader_dir / "daily-weather-download.py")
-        hourly_script = str(_downloader_dir / "hourly-weather-download.py")
-        expected_commands = [
-            [sys.executable, daily_script, "--year", "2023"],
-            [sys.executable, daily_script, "--year", "2024"],
-        ]
-        expected_commands.extend(
-            [sys.executable, hourly_script, "--year", str(year), "--month", str(month)]
-            for year, month in academic_year_download.get_academic_year_months(2023)
-        )
-
-        self.assertEqual([call.args[0] for call in run.call_args_list], expected_commands)
-
-    def test_station_id_is_forwarded_to_every_child_run(self):
-        with mock.patch.object(
-            academic_year_download.subprocess,
-            "run",
-            return_value=mock.Mock(returncode=0),
-        ) as run:
-            academic_year_download.main(
-                ["--year", "2023", "--station-id", "12345"]
-            )
-
-        self.assertEqual(run.call_count, 10)
-        for call in run.call_args_list:
-            self.assertEqual(call.args[0][-2:], ["--station-id", "12345"])
-
-    def test_failures_are_reported_and_later_runs_continue(self):
-        return_codes = [0, 1, 0, 0, 0, 0, 1, 0, 0, 0]
-        with mock.patch.object(
-            academic_year_download.subprocess,
-            "run",
-            side_effect=[mock.Mock(returncode=code) for code in return_codes],
-        ) as run:
-            output = io.StringIO()
-            with redirect_stdout(output), self.assertRaises(SystemExit) as error:
-                academic_year_download.main(["--year", "2023"])
-
-        self.assertEqual(error.exception.code, 1)
-        self.assertEqual(run.call_count, 10)
-        self.assertIn("8/10 downloads completed", output.getvalue())
-        self.assertIn("Failed:  2 download(s)", output.getvalue())
-        self.assertIn("Daily 2024", output.getvalue())
-        self.assertIn("Hourly Jan-2024", output.getvalue())
 
 
 if __name__ == "__main__":
