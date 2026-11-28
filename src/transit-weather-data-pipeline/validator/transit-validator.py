@@ -9,7 +9,13 @@ from pathlib import Path
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import MONTH_FULL as MONTH_NAMES, TRANSIT_DIRS, validate_csv_header
+from utils import (
+    MONTH_FULL as MONTH_NAMES,
+    TRANSIT_DIRS,
+    report_failure,
+    report_success,
+    validate_csv_header,
+)
 
 TRANSIT_DIR = TRANSIT_DIRS["processed"]
 REQUIRED_COLUMNS = (
@@ -79,17 +85,16 @@ def main(args=None):
     errors = validate_transit_data(config.year)
 
     if errors:
-        print(
-            f"Transit validation failed for academic year "
-            f"{config.year}-{config.year + 1}:"
+        report_failure(
+            "Transit Validator",
+            f"academic year {config.year}-{config.year + 1}: "
+            f"{'; '.join(errors)}",
         )
-        for error in errors:
-            print(f"  {error}")
         return 1
 
-    print(
-        f"Transit validation passed for academic year "
-        f"{config.year}-{config.year + 1}."
+    report_success(
+        "Transit Validator",
+        f"academic year {config.year}-{config.year + 1} passed validation successfully.",
     )
     return 0
 

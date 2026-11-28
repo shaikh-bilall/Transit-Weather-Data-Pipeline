@@ -14,6 +14,8 @@ from utils import (
     NEIGHBORHOOD_DIRS,
     NEIGHBORHOOD_FILENAME,
     PASSUP_DIRS,
+    report_failure,
+    report_success,
 )
 
 
@@ -92,32 +94,14 @@ def main(args=None):
                 f"Neighborhood input file not found: {NEIGHBORHOODS_CSV}."
             )
         result, invalid_count = match_neighborhoods(input_path, output_path)
-    except OSError as error:
-        print(f"{'─' * 50}")
-        print("PassUp Neighborhood Lookup")
-        print(f"{'─' * 50}")
-        print(f"  Error:   {error}")
-        print(f"{'─' * 50}")
-        sys.exit(1)
-    except KeyError as error:
-        print(f"{'─' * 50}")
-        print("PassUp Neighborhood Lookup")
-        print(f"{'─' * 50}")
-        print(f"  Error:   Missing expected column: {error}")
-        print(f"{'─' * 50}")
+    except (OSError, KeyError, ValueError) as error:
+        report_failure("Pass-up Neighborhood Merger", error)
         sys.exit(1)
 
-    no_neighborhood = int(result["neighborhood"].isna().sum())
-
-    print(f"{'─' * 50}")
-    print("PassUp Neighborhood Lookup")
-    print(f"{'─' * 50}")
-    print(f"  Invalid polygons repaired: {invalid_count}")
-    print(f"  Input:   {input_path.name}")
-    print(f"  Output:  {output_path.name}")
-    print(f"  Total points:       {len(result):,}")
-    print(f"  No neighborhood:    {no_neighborhood:,}")
-    print("  Status:  Completed")
+    report_success(
+        "Pass-up Neighborhood Merger",
+        f"{output_path.name} was merged successfully.",
+    )
 
 
 if __name__ == "__main__":

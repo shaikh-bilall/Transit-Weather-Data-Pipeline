@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import STOPS_DIRS
+from utils import STOPS_DIRS, report_failure, report_success
 
 DOWNLOAD_URL = "https://gtfs.winnipegtransit.com/google_transit.zip"
 ZIP_FILENAME = "google_transit.zip"
@@ -41,21 +41,17 @@ def download_zip(raw_dir=STOPS_DIRS["raw"]):
     raw_dir.mkdir(parents=True, exist_ok=True)
 
     if destination.exists():
-        print(f"  Skipped: {destination.name} already exists.")
         return destination, "skipped"
 
-    print(f"  Downloading: {destination.name}")
     try:
         urllib.request.urlretrieve(DOWNLOAD_URL, str(destination))
     except urllib.error.HTTPError as error:
-        print(f"  Error: HTTP {error.code} while downloading: {error.reason}")
-        print(f"  URL:   {DOWNLOAD_URL}")
-        sys.exit(1)
+        raise RuntimeError(
+            f"HTTP {error.code} while downloading: {error.reason}"
+        ) from error
     except urllib.error.URLError as error:
-        print(f"  Error: Network failure: {error.reason}")
-        sys.exit(1)
+        raise RuntimeError(f"Network failure: {error.reason}") from error
 
-    print(f"  Downloaded: {destination.name}")
     return destination, "downloaded"
 
 
@@ -67,10 +63,8 @@ def extract_stops(zip_path, staging_dir=STOPS_DIRS["staging"]):
     destination = staging_dir / STOPS_FILENAME
 
     if destination.exists():
-        print(f"  Skipped: {destination.name} already exists.")
         return destination, "skipped"
 
-    print(f"  Extracting: {destination.name}")
     try:
         with zipfile.ZipFile(zip_path, "r") as archive:
             stops_member = next(
@@ -78,16 +72,15 @@ def extract_stops(zip_path, staging_dir=STOPS_DIRS["staging"]):
                 None,
             )
             if stops_member is None:
-                print(f"  Error: No {STOPS_FILENAME} file found inside {zip_path.name}.")
-                sys.exit(1)
+                raise ValueError(
+                    f"No {STOPS_FILENAME} file found inside {zip_path.name}."
+                )
 
             with archive.open(stops_member) as source, destination.open("wb") as target:
                 shutil.copyfileobj(source, target)
-    except zipfile.BadZipFile:
-        print(f"  Error: {zip_path.name} is not a valid ZIP file.")
-        sys.exit(1)
+    except zipfile.BadZipFile as error:
+        raise ValueError(f"{zip_path.name} is not a valid ZIP file.") from error
 
-    print(f"  Extracted: {destination.name}")
     return destination, "extracted"
 
 
@@ -122,21 +115,34 @@ def convert_stops_to_csv(stops_path, processed_dir=STOPS_DIRS["processed"]):
                 for row in reader
             )
 
-    print(f"  Converted: {destination.name}")
     return destination, "converted"
 
 
 def main():
     """Download, extract, and convert Winnipeg Transit stops data."""
-    print("-" * 50)
-    print("Stops Downloader")
-    print("-" * 50)
-    zip_path, _ = download_zip()
-    stops_path, _ = extract_stops(zip_path)
-    csv_path, status = convert_stops_to_csv(stops_path)
-    print(f"  File:    {csv_path}")
-    print(f"  Status:  {status.capitalize()}")
-    print("-" * 50)
+    try:
+        zip_path, zip_status = download_zip()
+        if zip_status == "skipped":
+            message = f"{zip_path.name} is already available."
+        else:
+            message = f"{zip_path.name} was downloaded successfully."
+        report_success("Stops Downloader", message)
+
+        stops_path, extract_status = extract_stops(zip_path)
+        if extract_status == "skipped":
+            message = f"{stops_path.name} is already available."
+        else:
+            message = f"{stops_path.name} was extracted successfully."
+        report_success("Stops Downloader", message)
+
+        csv_path, _ = convert_stops_to_csv(stops_path)
+        report_success(
+            "Stops Downloader",
+            f"{csv_path.name} was converted successfully.",
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        report_failure("Stops Downloader", error)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

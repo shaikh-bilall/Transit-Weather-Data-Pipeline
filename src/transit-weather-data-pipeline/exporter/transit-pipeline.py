@@ -13,7 +13,14 @@ MONTHLY_DOWNLOADER = PACKAGE_DIR / "downloader" / "monthly-transit-download.py"
 TRANSIT_CLEANER = PACKAGE_DIR / "cleaner" / "transit-cleaner.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import MONTH_FULL, TRANSIT_DIRS, require_file
+from utils import (
+    MONTH_FULL,
+    TRANSIT_DIRS,
+    missing_file_error,
+    require_file,
+    report_failure,
+    report_success,
+)
 
 STAGING_DIR = TRANSIT_DIRS["staging"]
 PROCESSED_DIR = TRANSIT_DIRS["processed"]
@@ -42,14 +49,10 @@ def get_academic_year_months(year):
 def run_script(script, arguments, label):
     """Run one downloader or cleaner and return its exit code."""
     command = [sys.executable, str(script), *arguments]
-    print(f"  {label}")
     try:
         result = subprocess.run(command, cwd=PROJECT_ROOT)
-    except OSError as error:
-        print(f"  Failed: {label} ({error})")
+    except OSError:
         return 1
-    if result.returncode != 0:
-        print(f"  Failed: {label} (exit code {result.returncode})")
     return result.returncode
 
 
@@ -59,9 +62,7 @@ def main(args=None):
     months = get_academic_year_months(config.year)
     failures = []
 
-    print(f"Transit pipeline: academic year {config.year}-{config.year + 1}")
     for year, month in months:
-        print(f"\n{year}-{month:02d}")
         input_filename = f"on_time_performance_{year}_{month:02d}.csv"
         download_status = run_script(
             MONTHLY_DOWNLOADER,
@@ -74,7 +75,7 @@ def main(args=None):
 
         input_path = STAGING_DIR / input_filename
         if not require_file(input_path, "Transit downloader output"):
-            failures.append(f"{year}-{month:02d} download output missing")
+            failures.append(missing_file_error(input_path))
             continue
 
         clean_status = run_script(
@@ -88,15 +89,19 @@ def main(args=None):
 
         output_path = PROCESSED_DIR / f"Transit-{MONTH_FULL[month]}-{year}.csv"
         if not require_file(output_path, "Transit cleaner output"):
-            failures.append(f"{year}-{month:02d} clean output missing")
+            failures.append(missing_file_error(output_path))
 
     if failures:
-        print(f"\nTransit pipeline failed for {len(failures)} step(s):")
-        for failure in failures:
-            print(f"  {failure}")
+        report_failure(
+            "Transit Pipeline",
+            f"{len(failures)} step(s) failed: {'; '.join(failures)}.",
+        )
         return 1
 
-    print(f"\nTransit pipeline completed all {len(months)} months.")
+    report_success(
+        "Transit Pipeline",
+        f"academic year {config.year}-{config.year + 1} was processed successfully.",
+    )
     return 0
 
 

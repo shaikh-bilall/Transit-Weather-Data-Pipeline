@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import MONTH_NAMES, PASSUP_DIRS
+from utils import MONTH_NAMES, PASSUP_DIRS, report_failure, report_success
 
 DOWNLOAD_URL = (
     "https://data.winnipeg.ca/api/v3/views/mer2-irmb/export.csv"
@@ -106,36 +106,21 @@ def download_data(year, raw_dir, month=None, today=None):
         requested_period = (
             f"{year}-{month:02d}" if month is not None else str(year)
         )
-        print(
-            f"  Skipped: {existing_download.name} already covers "
-            f"{requested_period}."
-        )
         return existing_download, "skipped"
 
     download_date = today or date.today()
     destination = raw_dir / f"Transit_Pass-ups_{download_date:%Y%m%d}.csv"
     raw_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"  Downloading: {destination.name}")
     try:
         urllib.request.urlretrieve(DOWNLOAD_URL, str(destination))
     except urllib.error.HTTPError as error:
-        print("-" * 50)
-        print("Pass-up Downloader")
-        print("-" * 50)
-        print(f"  Error:   HTTP {error.code} while downloading: {error.reason}")
-        print(f"  URL:     {DOWNLOAD_URL}")
-        print("-" * 50)
-        sys.exit(1)
+        raise RuntimeError(
+            f"HTTP {error.code} while downloading: {error.reason}"
+        ) from error
     except urllib.error.URLError as error:
-        print("-" * 50)
-        print("Pass-up Downloader")
-        print("-" * 50)
-        print(f"  Error:   Network failure: {error.reason}")
-        print("-" * 50)
-        sys.exit(1)
+        raise RuntimeError(f"Network failure: {error.reason}") from error
 
-    print(f"  Downloaded: {destination.name}")
     return destination, "downloaded"
 
 
@@ -144,14 +129,19 @@ def main(args=None):
     config = parse_args(args)
     raw_dir = PASSUP_DIRS["raw"]
 
-    print("-" * 50)
-    print("Pass-up Downloader")
-    print("-" * 50)
-    print(f"  Requested year: {config.year}")
-    if config.month_num is not None:
-        print(f"  Requested month: {config.month_num}")
-    download_data(config.year, raw_dir, month=config.month_num)
-    print("-" * 50)
+    try:
+        destination, status = download_data(
+            config.year, raw_dir, month=config.month_num
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        report_failure("Pass-up Downloader", error)
+        sys.exit(1)
+
+    if status == "skipped":
+        message = f"{destination.name} is already available."
+    else:
+        message = f"{destination.name} was downloaded successfully."
+    report_success("Pass-up Downloader", message)
 
 
 if __name__ == "__main__":

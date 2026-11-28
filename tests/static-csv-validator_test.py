@@ -22,13 +22,14 @@ static_csv_validator = importlib.util.module_from_spec(_spec)
 _loader.exec_module(static_csv_validator)
 
 VALID_HEADERS = {
-    "Stops.csv": ("Stop Number", "Latitude", "Longitude"),
+    "Stops.csv": ("Stop Number", "Stop Name", "Latitude", "Longitude"),
     "Neighborhoods.csv": ("Name", "Location"),
     "Stops-With-Neighborhoods.csv": (
         "Stop Number",
-        "neighborhood",
-        "flagged",
-        "all_neighborhoods",
+        "Stop Name",
+        "Neighborhood Name",
+        "Longitude",
+        "Latitude",
     ),
 }
 
@@ -120,8 +121,8 @@ class TestStaticCsvValidator(TestCase):
             (
                 self.stops_dir,
                 "Stops-With-Neighborhoods.csv",
-                "neighborhood,Stop Number,flagged,all_neighborhoods\n"
-                "Central,100,false,\n",
+                "Stop Number,neighborhood,flagged,all_neighborhoods\n"
+                "100,Central,false,\n",
             ),
         ):
             with self.subTest(filename=filename):

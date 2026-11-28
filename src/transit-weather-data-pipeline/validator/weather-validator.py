@@ -12,6 +12,8 @@ sys.path.insert(0, str(PACKAGE_DIR))
 from utils import (
     ACADEMIC_YEAR_MONTH_ABBR as MONTH_ABBR,
     WEATHER_DIRS,
+    report_failure,
+    report_success,
     validate_csv_header,
 )
 
@@ -93,17 +95,16 @@ def main(args=None):
     errors = validate_weather_data(config.year)
 
     if errors:
-        print(
-            f"Weather validation failed for academic year "
-            f"{config.year}-{config.year + 1}:"
+        report_failure(
+            "Weather Validator",
+            f"academic year {config.year}-{config.year + 1}: "
+            f"{'; '.join(errors)}",
         )
-        for error in errors:
-            print(f"  {error}")
         return 1
 
-    print(
-        f"Weather validation passed for academic year "
-        f"{config.year}-{config.year + 1}."
+    report_success(
+        "Weather Validator",
+        f"academic year {config.year}-{config.year + 1} passed validation successfully.",
     )
     return 0
 

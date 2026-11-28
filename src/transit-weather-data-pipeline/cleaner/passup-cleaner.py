@@ -157,6 +157,7 @@ def clean_passups(input_path, year, month, output_dir):
                 if (
                     not row[route_number_index].strip()
                     or not row[route_destination_index].strip()
+                    or not row[location_index].strip()
                 ):
                     continue
                 record_date = _record_date(row[time_index])
@@ -175,9 +176,6 @@ def clean_passups(input_path, year, month, output_dir):
 
 def main(args=None):
     config = parse_args(args)
-    print("-" * 50)
-    print("Pass-up Cleaner")
-    print("-" * 50)
 
     try:
         input_path = find_input_file(RAW_DIR)
@@ -187,15 +185,14 @@ def main(args=None):
             )
         status = clean_passups(input_path, config.year, config.month, OUTPUT_DIR)
     except (OSError, RuntimeError) as error:
-        print(f"  Error:  {error}")
-        print("-" * 50)
+        message = " ".join(str(error).splitlines())
+        print(f"Pass-up Cleaner Failure: {message}")
         sys.exit(1)
 
-    if input_path is not None:
-        print(f"  Input:  {input_path}")
     output_path = OUTPUT_DIR / output_filename(config.year, config.month)
-    print(f"  {config.year}-{config.month:02d}: {status} — {output_path}")
-    print("-" * 50)
+    print(
+        f"Pass-up Cleaner Success: {output_path.name} was {status} successfully."
+    )
 
 
 if __name__ == "__main__":

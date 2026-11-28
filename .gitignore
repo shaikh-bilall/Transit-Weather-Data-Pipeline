@@ -1,6 +1,7 @@
 # Data directories containing large files
 data/
 .idea/
+.venv/
 
 # Python bytecode
 __pycache__/

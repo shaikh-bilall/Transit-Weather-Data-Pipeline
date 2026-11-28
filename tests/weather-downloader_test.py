@@ -126,10 +126,15 @@ class TestDailyDownloadCsv(TestCase):
                 with mock.patch.object(
                     daily_download.urllib.request, "urlopen", return_value=response
                 ) as urlopen:
-                    with redirect_stdout(io.StringIO()):
+                    with redirect_stdout(output := io.StringIO()):
                         daily_download.main(["--year", "2023"])
 
             urlopen.assert_not_called()
+            self.assertEqual(
+                output.getvalue(),
+                "Daily Weather Downloader Success: "
+                "en_climate_daily_MB_502S001_2023_P1D.csv is already available.\n",
+            )
 
     def test_http_error_is_reported_without_partial_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -140,10 +145,12 @@ class TestDailyDownloadCsv(TestCase):
                 daily_download.urllib.request, "urlopen", side_effect=error
             ):
                 output = io.StringIO()
-                with redirect_stdout(output), self.assertRaises(SystemExit):
+                with redirect_stdout(output), self.assertRaisesRegex(
+                    RuntimeError, "HTTP 404"
+                ):
                     daily_download.download_csv("https://example.com/data.csv", Path(tmpdir))
 
-            self.assertIn("HTTP 404", output.getvalue())
+            self.assertEqual(output.getvalue(), "")
             self.assertEqual(list(Path(tmpdir).iterdir()), [])
 
     def test_network_error_during_response_read_leaves_no_file(self):
@@ -156,10 +163,12 @@ class TestDailyDownloadCsv(TestCase):
                 daily_download.urllib.request, "urlopen", return_value=response
             ):
                 output = io.StringIO()
-                with redirect_stdout(output), self.assertRaises(SystemExit):
+                with redirect_stdout(output), self.assertRaisesRegex(
+                    RuntimeError, "Network failure"
+                ):
                     daily_download.download_csv("https://example.com/data.csv", Path(tmpdir))
 
-            self.assertIn("Network failure", output.getvalue())
+            self.assertEqual(output.getvalue(), "")
             self.assertEqual(list(Path(tmpdir).iterdir()), [])
 
 
@@ -264,10 +273,15 @@ class TestHourlyDownloadCsv(TestCase):
                 with mock.patch.object(
                     hourly_download.urllib.request, "urlopen", return_value=response
                 ) as urlopen:
-                    with redirect_stdout(io.StringIO()):
+                    with redirect_stdout(output := io.StringIO()):
                         hourly_download.main(["--year", "2023", "--month", "7"])
 
             urlopen.assert_not_called()
+            self.assertEqual(
+                output.getvalue(),
+                "Hourly Weather Downloader Success: "
+                "en_climate_hourly_MB_502S001_07-2023_P1H.csv is already available.\n",
+            )
 
     def test_http_error_is_reported_without_partial_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -278,12 +292,14 @@ class TestHourlyDownloadCsv(TestCase):
                 hourly_download.urllib.request, "urlopen", side_effect=error
             ):
                 output = io.StringIO()
-                with redirect_stdout(output), self.assertRaises(SystemExit):
+                with redirect_stdout(output), self.assertRaisesRegex(
+                    RuntimeError, "HTTP 503"
+                ):
                     hourly_download.download_csv(
                         "https://example.com/data.csv", Path(tmpdir)
                     )
 
-            self.assertIn("HTTP 503", output.getvalue())
+            self.assertEqual(output.getvalue(), "")
             self.assertEqual(list(Path(tmpdir).iterdir()), [])
 
     def test_network_error_during_response_read_leaves_no_file(self):
@@ -296,12 +312,14 @@ class TestHourlyDownloadCsv(TestCase):
                 hourly_download.urllib.request, "urlopen", return_value=response
             ):
                 output = io.StringIO()
-                with redirect_stdout(output), self.assertRaises(SystemExit):
+                with redirect_stdout(output), self.assertRaisesRegex(
+                    RuntimeError, "Network failure"
+                ):
                     hourly_download.download_csv(
                         "https://example.com/data.csv", Path(tmpdir)
                     )
 
-            self.assertIn("Network failure", output.getvalue())
+            self.assertEqual(output.getvalue(), "")
             self.assertEqual(list(Path(tmpdir).iterdir()), [])
 
 

@@ -26,6 +26,8 @@ from utils import (
     WEATHER_DIRS,
     WEATHER_HOURLY_DIRS,
     require_file,
+    report_failure,
+    report_success,
 )
 
 RAW_DAILY_DIR = WEATHER_DAILY_DIRS["raw"]
@@ -66,7 +68,6 @@ def find_source_file(directory, pattern):
     """Return the first source file matching a downloader's naming pattern."""
     directory = Path(directory)
     if not directory.is_dir():
-        print(f"  Failed: source directory not found: {directory}")
         return None
     matches = sorted(path for path in directory.glob(pattern) if path.is_file())
     return matches[0] if matches else None
@@ -75,14 +76,10 @@ def find_source_file(directory, pattern):
 def run_script(script, arguments, label):
     """Run one downloader, cleaner, or merger and return its exit code."""
     command = [sys.executable, str(script), *arguments]
-    print(f"  {label}")
     try:
         result = subprocess.run(command, cwd=PROJECT_ROOT)
-    except OSError as error:
-        print(f"  Failed: {label} ({error})")
+    except OSError:
         return 1
-    if result.returncode != 0:
-        print(f"  Failed: {label} (exit code {result.returncode})")
     return result.returncode
 
 
@@ -92,8 +89,6 @@ def main(args=None):
     year = config.year
     months = get_academic_year_months(year)
     failures = []
-
-    print(f"Weather pipeline: academic year {year}-{year + 1}")
 
     daily_downloaded = {}
     for daily_year in (year, year + 1):
@@ -126,7 +121,6 @@ def main(args=None):
         raw_file = find_source_file(RAW_DAILY_DIR, pattern)
         if raw_file is None:
             failures.append(f"Daily source file missing ({daily_year})")
-            print(f"  Failed: no daily source file found for {daily_year}.")
             continue
         label = f"Daily clean ({daily_year})"
         if run_script(DAILY_CLEANER, ["--input-filename", raw_file.name], label) != 0:
@@ -149,10 +143,6 @@ def main(args=None):
             raw_file = find_source_file(RAW_HOURLY_DIR, pattern)
             if raw_file is None:
                 failures.append(f"Hourly source file missing ({month:02d}-{month_year})")
-                print(
-                    f"  Failed: no hourly source file found for "
-                    f"{month:02d}-{month_year}."
-                )
             else:
                 abbreviation = MONTH_ABBR[month]
                 output_path = (
@@ -203,12 +193,16 @@ def main(args=None):
             failures.append(f"{label} output missing")
 
     if failures:
-        print(f"\nWeather pipeline failed for {len(failures)} step(s):")
-        for failure in failures:
-            print(f"  {failure}")
+        report_failure(
+            "Weather Pipeline",
+            f"{len(failures)} step(s) failed: {'; '.join(failures)}.",
+        )
         return 1
 
-    print(f"\nWeather pipeline completed all {len(months)} months.")
+    report_success(
+        "Weather Pipeline",
+        f"academic year {year}-{year + 1} was processed successfully.",
+    )
     return 0
 
 

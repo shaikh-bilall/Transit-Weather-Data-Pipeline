@@ -2,9 +2,11 @@
 
 import importlib.machinery
 import importlib.util
+import io
 import tempfile
+from contextlib import redirect_stdout
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, mock
 
 _project_root = Path(__file__).resolve().parent.parent
 _validator_file = (
@@ -124,6 +126,39 @@ class TestTransitValidator(TestCase):
         errors = transit_validator.validate_transit_data(2023, missing_dir)
 
         self.assertTrue(any(str(missing_dir) in error for error in errors))
+
+    def test_main_reports_validation_success_on_one_line(self):
+        output = io.StringIO()
+        with (
+            mock.patch.object(
+                transit_validator, "validate_transit_data", return_value=[]
+            ),
+            redirect_stdout(output),
+        ):
+            result = transit_validator.main(["2023"])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            output.getvalue(),
+            "Transit Validator Success: academic year 2023-2024 "
+            "passed validation successfully.\n",
+        )
+
+    def test_main_reports_validation_failure_on_one_line(self):
+        output = io.StringIO()
+        with (
+            mock.patch.object(
+                transit_validator,
+                "validate_transit_data",
+                return_value=["Missing required file: Transit-September-2023.csv"],
+            ),
+            redirect_stdout(output),
+        ):
+            result = transit_validator.main(["2023"])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(len(output.getvalue().splitlines()), 1)
+        self.assertTrue(output.getvalue().startswith("Transit Validator Failure: "))
 
 
 if __name__ == "__main__":

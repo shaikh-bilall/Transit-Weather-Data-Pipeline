@@ -1,7 +1,9 @@
 """Tests for the neighborhood downloader without requiring network access."""
 
 import importlib.util
+import io
 import tempfile
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import TestCase, mock
 
@@ -73,6 +75,24 @@ class TestDownloadData(TestCase):
         self.assertEqual(path, existing_file)
         self.assertEqual(status, "skipped")
         retrieve.assert_not_called()
+
+    def test_main_prints_one_success_line_when_file_is_available(self):
+        output = io.StringIO()
+        with (
+            mock.patch.object(
+                neighborhood_download,
+                "download_data",
+                return_value=(Path("Neighborhoods.csv"), "skipped"),
+            ),
+            redirect_stdout(output),
+        ):
+            neighborhood_download.main()
+
+        self.assertEqual(
+            output.getvalue(),
+            "Neighborhood Downloader Success: "
+            "Neighborhoods.csv is already available.\n",
+        )
 
 
 if __name__ == "__main__":

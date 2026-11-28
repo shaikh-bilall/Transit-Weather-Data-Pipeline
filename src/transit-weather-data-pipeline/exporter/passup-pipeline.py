@@ -17,10 +17,13 @@ sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import (
     MONTH_ABBR,
+    missing_file_error,
     NEIGHBORHOOD_DIRS,
     NEIGHBORHOOD_FILENAME,
     PASSUP_DIRS,
     require_file,
+    report_failure,
+    report_success,
 )
 
 RAW_DIR = PASSUP_DIRS["raw"]
@@ -52,14 +55,10 @@ def get_academic_year_months(year):
 def run_script(script, arguments, label):
     """Run one downloader, cleaner, or merger and return its exit code."""
     command = [sys.executable, str(script), *arguments]
-    print(f"  {label}")
     try:
         result = subprocess.run(command, cwd=PROJECT_ROOT)
-    except OSError as error:
-        print(f"  Failed: {label} ({error})")
+    except OSError:
         return 1
-    if result.returncode != 0:
-        print(f"  Failed: {label} (exit code {result.returncode})")
     return result.returncode
 
 
@@ -67,14 +66,12 @@ def find_source_file(directory):
     """Return a pass-up source file after checking its input directory."""
     directory = Path(directory)
     if not directory.is_dir():
-        print(f"  Failed: pass-up source directory not found: {directory}")
         return None
 
     matches = sorted(
         path for path in directory.glob("Transit_Pass-ups_*.csv") if path.is_file()
     )
     if not matches:
-        print(f"  Failed: no pass-up source file found in {directory}")
         return None
     return matches[-1]
 
@@ -86,7 +83,6 @@ def main(args=None):
     months = get_academic_year_months(year)
     failures = []
 
-    print(f"Pass-up pipeline: academic year {year}-{year + 1}")
     neighborhood_label = "Neighborhood download"
     has_neighborhoods = (
         run_script(NEIGHBORHOOD_DOWNLOADER, [], neighborhood_label) == 0
@@ -98,7 +94,7 @@ def main(args=None):
             NEIGHBORHOODS_CSV, "Neighborhood downloader output"
         )
         if not has_neighborhoods:
-            failures.append("Neighborhood dataset missing")
+            failures.append(missing_file_error(NEIGHBORHOODS_CSV))
 
     download_label = f"Pass-up download ({year})"
     source_available = False
@@ -111,7 +107,7 @@ def main(args=None):
         else:
             source_available = require_file(input_path, "Pass-up downloader output")
             if not source_available:
-                failures.append("Pass-up download output missing")
+                failures.append(missing_file_error(input_path))
 
     if source_available:
         for month_year, month in months:
@@ -131,7 +127,7 @@ def main(args=None):
             input_filename = f"PassUp-{abbreviation}-{month_year}.csv"
             staged_path = STAGING_DIR / input_filename
             if not require_file(staged_path, "Pass-up cleaner output"):
-                failures.append(f"{label} output missing")
+                failures.append(missing_file_error(staged_path))
                 continue
 
             if not has_neighborhoods:
@@ -151,15 +147,19 @@ def main(args=None):
 
             output_path = PROCESSED_DIR / f"{staged_path.stem}-by-Neighborhood.csv"
             if not require_file(output_path, "Pass-up neighborhood merger output"):
-                failures.append(f"{label} output missing")
+                failures.append(missing_file_error(output_path))
 
     if failures:
-        print(f"\nPass-up pipeline failed for {len(failures)} step(s):")
-        for failure in failures:
-            print(f"  {failure}")
+        report_failure(
+            "Pass-up Pipeline",
+            f"{len(failures)} step(s) failed: {'; '.join(failures)}.",
+        )
         return 1
 
-    print(f"\nPass-up pipeline completed all {len(months)} months.")
+    report_success(
+        "Pass-up Pipeline",
+        f"academic year {year}-{year + 1} was processed successfully.",
+    )
     return 0
 
 

@@ -12,6 +12,8 @@ from utils import (
     NEIGHBORHOOD_DIRS,
     NEIGHBORHOOD_FILENAME,
     STOPS_DIRS,
+    report_failure,
+    report_success,
     validate_csv_header,
 )
 
@@ -23,10 +25,19 @@ REQUIRED_FILES = (
     (STOPS_DIR, "Stops-With-Neighborhoods.csv"),
 )
 CSV_SCHEMAS = {
-    "Stops.csv": (("Stop Number", "Latitude", "Longitude"), False),
+    "Stops.csv": (
+        ("Stop Number", "Stop Name", "Latitude", "Longitude"),
+        False,
+    ),
     NEIGHBORHOOD_FILENAME: (("Name", "Location"), False),
     "Stops-With-Neighborhoods.csv": (
-        ("Stop Number", "neighborhood", "flagged", "all_neighborhoods"),
+        (
+            "Stop Number",
+            "Stop Name",
+            "Neighborhood Name",
+            "Longitude",
+            "Latitude",
+        ),
         True,
     ),
 }
@@ -82,12 +93,13 @@ def main():
     errors = validate_static_csv_data()
 
     if errors:
-        print("Static CSV validation failed:")
-        for error in errors:
-            print(f"  {error}")
+        report_failure("Static CSV Validator", "; ".join(errors))
         return 1
 
-    print("Static CSV validation passed.")
+    report_success(
+        "Static CSV Validator",
+        "static datasets passed validation successfully.",
+    )
     return 0
 
 

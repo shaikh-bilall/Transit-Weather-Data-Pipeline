@@ -14,7 +14,12 @@ from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils import WEATHER_HOURLY_DIRS, build_weather_download_params
+from utils import (
+    WEATHER_HOURLY_DIRS,
+    build_weather_download_params,
+    report_failure,
+    report_success,
+)
 
 
 BASE_URL = "https://climate.weather.gc.ca/climate_data/bulk_data_e.html"
@@ -93,22 +98,19 @@ def download_csv(url, dest_dir=DATA_DIR):
             filename = _get_source_filename(response.headers)
             dest_path = dest_dir / filename
             if dest_path.exists():
-                print(f"  Skipped: {filename} already exists.")
                 return dest_path, "skipped"
             content = response.read()
     except urllib.error.HTTPError as error:
-        print(f"  Error: HTTP {error.code} while downloading: {error.reason}")
-        sys.exit(1)
+        raise RuntimeError(
+            f"HTTP {error.code} while downloading: {error.reason}"
+        ) from error
     except urllib.error.URLError as error:
-        print(f"  Error: Network failure: {error.reason}")
-        sys.exit(1)
+        raise RuntimeError(f"Network failure: {error.reason}") from error
     except ValueError as error:
-        print(f"  Error: {error}")
-        sys.exit(1)
+        raise RuntimeError(str(error)) from error
 
     if not content:
-        print("  Error: The server returned an empty CSV response.")
-        sys.exit(1)
+        raise RuntimeError("The server returned an empty CSV response.")
 
     temporary_path = None
     try:
@@ -124,40 +126,38 @@ def download_csv(url, dest_dir=DATA_DIR):
     except OSError as error:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
-        print(f"  Error: Could not save {filename}: {error}")
-        sys.exit(1)
+        raise RuntimeError(f"Could not save {filename}: {error}") from error
 
-    print(f"  Downloaded: {filename}")
     return dest_path, "downloaded"
 
 
 def main(args=None):
     """Download and report one hourly CSV month."""
     config = parse_args(args)
-    dest_dir = Path(DATA_DIR)
-    existing_files = sorted(
-        path
-        for path in dest_dir.glob(
-            f"en_climate_hourly_*_{config.month:02d}-{config.year}_P1H.csv"
+    try:
+        dest_dir = Path(DATA_DIR)
+        existing_files = sorted(
+            path
+            for path in dest_dir.glob(
+                f"en_climate_hourly_*_{config.month:02d}-{config.year}_P1H.csv"
+            )
+            if path.is_file()
         )
-        if path.is_file()
-    )
-    if existing_files:
-        destination = existing_files[0]
-        print(f"  Skipped: {destination.name} already exists.")
-        status = "skipped"
-    else:
-        url = get_download_url(config.year, config.month, config.station_id)
-        destination, status = download_csv(url, dest_dir)
+        if existing_files:
+            destination = existing_files[0]
+            status = "skipped"
+        else:
+            url = get_download_url(config.year, config.month, config.station_id)
+            destination, status = download_csv(url, dest_dir)
+    except (OSError, RuntimeError, ValueError) as error:
+        report_failure("Hourly Weather Downloader", error)
+        sys.exit(1)
 
-    print(f"{'─' * 50}")
-    print("Hourly Weather Downloader")
-    print(f"{'─' * 50}")
-    print(f"  Period:  {config.month:02d}-{config.year}")
-    print(f"  Station: {config.station_id}")
-    print(f"  File:    {destination.name}")
-    print(f"  Status:  {status.capitalize()}")
-    print(f"{'─' * 50}")
+    if status == "skipped":
+        message = f"{destination.name} is already available."
+    else:
+        message = f"{destination.name} was downloaded successfully."
+    report_success("Hourly Weather Downloader", message)
 
 
 if __name__ == "__main__":

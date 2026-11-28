@@ -13,7 +13,14 @@ STOPS_DOWNLOADER = PACKAGE_DIR / "downloader" / "stops-download.py"
 STOP_NEIGHBORHOOD_MERGER = PACKAGE_DIR / "cleaner" / "stop-neighborhood-merger.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import NEIGHBORHOOD_DIRS, NEIGHBORHOOD_FILENAME, STOPS_DIRS, require_file
+from utils import (
+    NEIGHBORHOOD_DIRS,
+    NEIGHBORHOOD_FILENAME,
+    STOPS_DIRS,
+    require_file,
+    report_failure,
+    report_success,
+)
 
 NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["processed"] / NEIGHBORHOOD_FILENAME
 STOPS_CSV = STOPS_DIRS["processed"] / "Stops.csv"
@@ -23,21 +30,16 @@ MERGED_STOPS_CSV = STOPS_DIRS["processed"] / "Stops-With-Neighborhoods.csv"
 def run_script(script, arguments, label):
     """Run one downloader or merger and return its exit code."""
     command = [sys.executable, str(script), *arguments]
-    print(f"  {label}")
     try:
         result = subprocess.run(command, cwd=PROJECT_ROOT)
-    except OSError as error:
-        print(f"  Failed: {label} ({error})")
+    except OSError:
         return 1
-    if result.returncode != 0:
-        print(f"  Failed: {label} (exit code {result.returncode})")
     return result.returncode
 
 
 def main():
     """Download the static datasets and create the stop-neighborhood lookup."""
     failures = []
-    print("Static CSV pipeline")
 
     neighborhood_label = "Neighborhood download"
     has_neighborhoods = run_script(
@@ -65,12 +67,16 @@ def main():
             failures.append(f"{merge_label} output missing")
 
     if failures:
-        print(f"\nStatic CSV pipeline failed for {len(failures)} step(s):")
-        for failure in failures:
-            print(f"  {failure}")
+        report_failure(
+            "Static CSV Pipeline",
+            f"{len(failures)} step(s) failed: {'; '.join(failures)}.",
+        )
         return 1
 
-    print("\nStatic CSV pipeline completed successfully.")
+    report_success(
+        "Static CSV Pipeline",
+        "static datasets were processed successfully.",
+    )
     return 0
 
 

@@ -114,18 +114,31 @@ ACADEMIC_YEAR_MONTH_ABBR = {
 
 
 def require_file(path: Path, label: str) -> bool:
-    """Report whether a required file and its parent directory exist."""
+    """Return whether a required file and its parent directory exist."""
+    path = Path(path)
+    return path.parent.is_dir() and path.is_file()
+
+
+def missing_file_error(path: Path) -> str:
+    """Describe why a required file is unavailable."""
     path = Path(path)
     if not path.parent.is_dir():
-        print(
-            f"  Failed: {label}: required directory not found: {path.parent} "
+        return (
+            f"required directory not found: {path.parent} "
             f"(needed for {path.name})"
         )
-        return False
-    if not path.is_file():
-        print(f"  Failed: {label}: required file not found: {path}")
-        return False
-    return True
+    return f"required file not found: {path}"
+
+
+def report_success(operation: str, message: str) -> None:
+    """Print one concise successful-operation message."""
+    print(f"{operation} Success: {message}")
+
+
+def report_failure(operation: str, error: object) -> None:
+    """Print one concise failure message, keeping embedded errors on one line."""
+    message = " ".join(str(error).splitlines()).strip()
+    print(f"{operation} Failure: {message}")
 
 
 def validate_csv_header(header, expected_columns, exact=False):

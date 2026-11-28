@@ -70,7 +70,13 @@ class TestStopNeighborhood(TestCase):
         self.assertEqual(len(output), 0)
         self.assertEqual(
             list(output.columns),
-            ["Stop Number", "neighborhood", "flagged", "all_neighborhoods"],
+            [
+                "Stop Number",
+                "Stop Name",
+                "Neighborhood Name",
+                "Longitude",
+                "Latitude",
+            ],
         )
 
     def test_writes_downloader_output_to_processed_stops(self):
@@ -88,6 +94,8 @@ class TestStopNeighborhood(TestCase):
             neighborhoods_csv.write_text(
                 "Name,Location\n"
                 'Central,"POLYGON ((-97.2 49.8, -97.0 49.8, '
+                '-97.0 50.0, -97.2 50.0, -97.2 49.8))"\n'
+                'Downtown,"POLYGON ((-97.2 49.8, -97.0 49.8, '
                 '-97.0 50.0, -97.2 50.0, -97.2 49.8))"\n',
                 encoding="utf-8",
             )
@@ -112,13 +120,26 @@ class TestStopNeighborhood(TestCase):
         )
         self.assertEqual(
             list(output.columns),
-            ["Stop Number", "neighborhood", "flagged", "all_neighborhoods"],
+            [
+                "Stop Number",
+                "Stop Name",
+                "Neighborhood Name",
+                "Longitude",
+                "Latitude",
+            ],
         )
         self.assertEqual(output["Stop Number"].tolist(), ["00100", "200", "300"])
-        self.assertEqual(output.loc[0, "neighborhood"], "Central")
-        self.assertFalse(output.loc[0, "flagged"])
-        self.assertTrue(pd.isna(output.loc[1, "neighborhood"]))
-        self.assertTrue(pd.isna(output.loc[2, "neighborhood"]))
+        self.assertEqual(
+            output["Stop Name"].tolist(),
+            ["Inside", "Outside", "Invalid coordinates"],
+        )
+        self.assertEqual(output.loc[0, "Neighborhood Name"], "Central")
+        self.assertTrue(pd.isna(output.loc[1, "Neighborhood Name"]))
+        self.assertTrue(pd.isna(output.loc[2, "Neighborhood Name"]))
+        self.assertEqual(output.loc[0, "Longitude"], -97.1)
+        self.assertEqual(output.loc[0, "Latitude"], 49.9)
+        self.assertTrue(pd.isna(output.loc[2, "Longitude"]))
+        self.assertTrue(pd.isna(output.loc[2, "Latitude"]))
 
     @staticmethod
     def _write_stops(path):

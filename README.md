@@ -2,15 +2,29 @@
 
 This project helps you download and validate Winnipeg transit and weather data. It covers monthly transit on-time performance, hourly weather observations and daily snow-on-ground data, and transit pass-up information associated with neighborhoods. You can run the workflow for one or more academic years.
 
-## Usage
+## Requirements and setup
 
-You need Python 3. To download data, you also need an internet connection.
+Use Python 3.13.7. PyCharm is not required; any IDE or a terminal can be used. To keep the project dependencies separate from other Python projects, create a virtual environment in the project directory and install the dependencies there.
+
+In Windows PowerShell, from the project directory, run:
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install --upgrade pip
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+This installs the packages listed in `requirements.txt` into this project's `.venv`; it does not install them globally. If you use another operating system, create a virtual environment with its Python 3.13.7 interpreter and install `requirements.txt` with that environment's `python -m pip`.
+
+## Usage
 
 From the project directory, start the interactive menu:
 
 ```bash
 python src/main.py
 ```
+
+On Windows, if `python` is not on `PATH`, you can try `py -3.13 src\main.py`. To ensure the project virtual environment is used, run `.venv\Scripts\python.exe src\main.py` instead (or use the equivalent interpreter path for your operating system).
 
 Choose an option from the menu:
 
@@ -19,6 +33,18 @@ Choose an option from the menu:
 - `h` — show help
 - `q` — quit
 
-For downloads or validation, enter the requested year range in `yyyy-yyyy` format. Each year is the starting year of an academic year that runs from September through the following April, and both endpoints are included. For example, `2022-2024` selects the academic years starting in 2022, 2023, and 2024.
+For downloads or validation, enter the requested year range in `yyyy-yyyy` format. Each year is the starting year of an academic year that runs from September through the following April. The range includes the first year and excludes the second year; for example, `2023-2024` selects only the academic year starting in 2023, and `2022-2024` selects the academic years starting in 2022 and 2023.
 
-Downloaded, processed datasets are available under `data/processed/`.
+## Data and external services
+
+Data files are intentionally not included in the repository. Download the required data first using the menu's download option. Downloaded and processed files are written under `data/`, including `data/processed/`.
+
+Downloads depend on external providers, including Environment Canada, Winnipeg Open Data, Winnipeg Transit GTFS, and the hosted transit archive. Provider outages, unavailable data for a requested period, or changes to a provider's URL or response format can cause a download or processing step to fail, even when your internet connection works. Such provider errors are an expected limitation; check the requested period and try again later if a service is unavailable.
+
+## Tests
+
+After installing the requirements, run the tests from the project directory with:
+
+```powershell
+.venv\Scripts\python.exe -m pytest
+```

@@ -6,7 +6,7 @@ from pathlib import Path
 # Ensure the parent package is importable when running the script directly
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import MONTH_FULL, TRANSIT_DIRS
+from utils import MONTH_FULL, TRANSIT_DIRS, report_failure, report_success
 
 
 def parse_args(args=None):
@@ -131,21 +131,23 @@ def main(args=None):
     # Extract year and month from the input filename (on_time_performance_yyyy_mm.csv)
     parts = input_filename.replace(".csv", "").split("_")
     if len(parts) < 5:
-        print(f"{'─' * 50}")
-        print(f"Transit Cleaner")
-        print(f"{'─' * 50}")
-        print(f"  Error:   Invalid input filename format: {input_filename!r}")
-        print(f"  Expected: on_time_performance_yyyy_mm.csv")
-        print(f"{'─' * 50}")
+        report_failure(
+            "Transit Cleaner",
+            f"Invalid input filename format: {input_filename!r}; expected "
+            "on_time_performance_yyyy_mm.csv.",
+        )
         sys.exit(1)
     year = parts[3]
-    month_num = int(parts[4])
+    try:
+        month_num = int(parts[4])
+    except ValueError as error:
+        report_failure("Transit Cleaner", f"Invalid month number: {parts[4]!r}.")
+        sys.exit(1)
     if month_num not in MONTH_FULL:
-        print(f"{'─' * 50}")
-        print(f"Transit Cleaner")
-        print(f"{'─' * 50}")
-        print(f"  Error:   Invalid month number: {month_num}. Expected 1–12.")
-        print(f"{'─' * 50}")
+        report_failure(
+            "Transit Cleaner",
+            f"Invalid month number: {month_num}. Expected 1-12.",
+        )
         sys.exit(1)
     month_name = MONTH_FULL[month_num]
 
@@ -245,32 +247,14 @@ def main(args=None):
 
                     writer.writerow(output_row)
 
-    except RuntimeError as e:
-        print(f"{'─' * 50}")
-        print(f"Transit Cleaner")
-        print(f"{'─' * 50}")
-        print(f"  Error:   {e}")
-        print(f"{'─' * 50}")
-        sys.exit(1)
-    except FileNotFoundError:
-        print(f"{'─' * 50}")
-        print(f"Transit Cleaner")
-        print(f"{'─' * 50}")
-        print(f"  Error:   Input file not found: {input_file}")
-        print(f"{'─' * 50}")
+    except (OSError, RuntimeError, ValueError, IndexError) as error:
+        report_failure("Transit Cleaner", error)
         sys.exit(1)
 
-    print(f"{'─' * 50}")
-    print(f"Transit Cleaner")
-    print(f"{'─' * 50}")
-    print(f"  Month:   {month_name}")
-    print(f"  Year:    {year}")
-    print(f"  Input:   {input_file.name}")
-    print(f"  Output:  {output_file.name}")
-    print(f"  Delimiter: {delimiter!r}")
-    print(f"  Input columns:  {len(header)}")
-    print(f"  Output columns: {len(output_header)}")
-    print(f"  Status:  Completed")
+    report_success(
+        "Transit Cleaner",
+        f"{output_file.name} was cleaned successfully.",
+    )
 
 
 if __name__ == "__main__":

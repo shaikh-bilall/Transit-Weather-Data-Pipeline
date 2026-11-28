@@ -82,10 +82,15 @@ class TestCleanPassups(TestCase):
             with (
                 mock.patch.object(passup_cleaner, "RAW_DIR", raw_dir),
                 mock.patch.object(passup_cleaner, "OUTPUT_DIR", output_dir),
-                redirect_stdout(io.StringIO()),
+                redirect_stdout(output := io.StringIO()),
             ):
                 passup_cleaner.main(["--year", "2017", "--month", "9"])
 
+            self.assertEqual(
+                output.getvalue(),
+                "Pass-up Cleaner Success: "
+                "PassUp-Sep-2017.csv was created successfully.\n",
+            )
             self.assertEqual(
                 (output_dir / "PassUp-Sep-2017.csv").read_text(encoding="utf-8"),
                 "Pass-Up ID,Time,Route Number,Route Destination,"
@@ -118,7 +123,7 @@ class TestCleanPassups(TestCase):
             )
             self.assertEqual(list(output_dir.iterdir()), [output_dir / "PassUp-Jan-2023.csv"])
 
-    def test_rows_with_null_route_number_or_destination_are_excluded(self):
+    def test_rows_with_missing_required_values_are_excluded(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             input_path = root / "input.csv"
@@ -128,7 +133,9 @@ class TestCleanPassups(TestCase):
                 'valid,2023-01-01T00:01:00.000,15,Downtown,"POINT (-97.132 49.807)"\n'
                 'missing-number,2023-01-02T00:01:00.000,,Downtown,"POINT (-97.132 49.807)"\n'
                 'missing-destination,2023-01-03T00:01:00.000,16,,"POINT (-97.132 49.807)"\n'
-                'whitespace,2023-01-04T00:01:00.000,   ,Downtown,"POINT (-97.132 49.807)"\n',
+                'whitespace,2023-01-04T00:01:00.000,   ,Downtown,"POINT (-97.132 49.807)"\n'
+                'missing-location,2023-01-05T00:01:00.000,17,Downtown,\n'
+                'whitespace-location,2023-01-06T00:01:00.000,18,Downtown,   \n',
                 encoding="utf-8",
             )
 
@@ -220,14 +227,19 @@ class TestCleanPassups(TestCase):
             root = Path(tmpdir)
             raw_dir = root / "missing-raw"
             output_dir = root / "staging"
+            output = io.StringIO()
             with (
                 mock.patch.object(passup_cleaner, "RAW_DIR", raw_dir),
                 mock.patch.object(passup_cleaner, "OUTPUT_DIR", output_dir),
-                redirect_stdout(io.StringIO()),
+                redirect_stdout(output),
             ):
                 with self.assertRaises(SystemExit):
                     passup_cleaner.main(["--year", "2023", "--month", "9"])
 
+            self.assertEqual(
+                output.getvalue(),
+                f"Pass-up Cleaner Failure: No dated pass-up CSV found in {raw_dir}.\n",
+            )
             self.assertFalse(output_dir.exists())
 
 

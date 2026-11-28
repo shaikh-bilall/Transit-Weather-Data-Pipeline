@@ -18,7 +18,7 @@ from pathlib import Path
 # Ensure the parent package is importable when running the script directly
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import MONTH_NAMES, TRANSIT_DIRS
+from utils import MONTH_NAMES, TRANSIT_DIRS, report_failure, report_success
 
 # Base URL pattern for monthly ZIP files
 BASE_URL = (
@@ -77,44 +77,26 @@ def download_zip(url, dest_path):
         tuple: (Path to ZIP file, status string - "downloaded" or "skipped")
 
     Raises:
-        SystemExit: If the URL returns a 404 (dataset not found) or other HTTP error.
+        RuntimeError: If the URL returns an HTTP or network error.
     """
     dest_path = Path(dest_path)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
 
     if dest_path.exists():
-        print(f"  Skipped: {dest_path.name} already exists.")
         return dest_path, "skipped"
 
-    print(f"  Downloading: {dest_path.name}")
     try:
         urllib.request.urlretrieve(url, str(dest_path))
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            print("-" * 50)
-            print(f"Transit Downloader")
-            print("-" * 50)
-            print(f"  Error:   Dataset not found - URL returned 404 Not Found.")
-            print(f"  URL:     {url}")
-            print(f"  Hint:    Check that the year and month are correct and that")
-            print(f"           data is available for that period.")
-            print("-" * 50)
-            sys.exit(1)
-        print("-" * 50)
-        print(f"Transit Downloader")
-        print("-" * 50)
-        print(f"  Error:   HTTP {e.code} while downloading: {e.reason}")
-        print("-" * 50)
-        sys.exit(1)
+            raise RuntimeError(
+                f"Dataset not found (HTTP 404) at {url}; check that data is "
+                "available for the requested period."
+            ) from e
+        raise RuntimeError(f"HTTP {e.code} while downloading: {e.reason}") from e
     except urllib.error.URLError as e:
-        print("-" * 50)
-        print(f"Transit Downloader")
-        print("-" * 50)
-        print(f"  Error:   Network failure: {e.reason}")
-        print("-" * 50)
-        sys.exit(1)
+        raise RuntimeError(f"Network failure: {e.reason}") from e
 
-    print(f"  Downloaded: {dest_path.name}")
     return dest_path, "downloaded"
 
 
@@ -135,12 +117,7 @@ def extract_csv(zip_path, staging_dir):
     zip_name = zip_path.stem  # e.g., on_time_performance_2023_07
     parts = zip_name.split("_")
     if len(parts) < 5:
-        print("-" * 50)
-        print(f"Transit Downloader")
-        print("-" * 50)
-        print(f"  Error:   Unexpected ZIP filename format: {zip_path.name}")
-        print("-" * 50)
-        sys.exit(1)
+        raise ValueError(f"Unexpected ZIP filename format: {zip_path.name}.")
     year = parts[3]
     month = parts[4]
 
@@ -148,35 +125,21 @@ def extract_csv(zip_path, staging_dir):
     csv_path = staging_dir / csv_filename
 
     if csv_path.exists():
-        print(f"  Skipped: {csv_filename} already exists.")
         return csv_path, "skipped"
 
-    print(f"  Extracting: {csv_filename}")
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
             # Find the CSV file inside the ZIP
             csv_files = [f for f in zf.namelist() if f.endswith(".csv")]
             if not csv_files:
-                print("-" * 50)
-                print(f"Transit Downloader")
-                print("-" * 50)
-                print(f"  Error:   No CSV file found inside {zip_path.name}.")
-                print(f"  Contents: {zf.namelist()}")
-                print("-" * 50)
-                sys.exit(1)
+                raise ValueError(f"No CSV file found inside {zip_path.name}.")
             # Extract the first (and typically only) CSV file
             csv_in_zip = csv_files[0]
             with zf.open(csv_in_zip) as src, open(csv_path, "wb") as dst:
                 dst.write(src.read())
-    except zipfile.BadZipFile:
-        print("-" * 50)
-        print(f"Transit Downloader")
-        print("-" * 50)
-        print(f"  Error:   {zip_path.name} is not a valid ZIP file.")
-        print("-" * 50)
-        sys.exit(1)
+    except zipfile.BadZipFile as error:
+        raise ValueError(f"{zip_path.name} is not a valid ZIP file.") from error
 
-    print(f"  Extracted: {csv_filename}")
     return csv_path, "extracted"
 
 
@@ -195,35 +158,35 @@ def main(args=None):
     csv_filename = f"on_time_performance_{year}_{month:02d}.csv"
     csv_path = staging_dir / csv_filename
 
-    if csv_path.exists():
-        print(f"  Skipped: {csv_filename} already exists.")
-        zip_status = "skipped"
-        csv_status = "skipped"
+    try:
+        if csv_path.exists():
+            zip_status = None
+            csv_status = "skipped"
+        else:
+            zip_path, zip_status = download_zip(
+                get_download_url(year, month), zip_path
+            )
+            csv_path, csv_status = extract_csv(zip_path, staging_dir)
+    except (OSError, RuntimeError, ValueError) as error:
+        report_failure("Transit Downloader", error)
+        sys.exit(1)
+
+    if zip_status == "downloaded":
+        report_success(
+            "Transit Downloader",
+            f"{zip_path.name} was downloaded successfully.",
+        )
+    elif zip_status == "skipped":
+        report_success(
+            "Transit Downloader",
+            f"{zip_path.name} is already available.",
+        )
+
+    if csv_status == "extracted":
+        message = f"{csv_path.name} was extracted successfully."
     else:
-        # Download ZIP
-        zip_path, zip_status = download_zip(get_download_url(year, month), zip_path)
-
-        # Extract CSV
-        csv_path, csv_status = extract_csv(zip_path, staging_dir)
-
-    # Determine overall status
-    if zip_status == "skipped" and csv_status == "skipped":
-        status = "Skipped (CSV already exists)"
-    elif zip_status == "skipped" and csv_status == "extracted":
-        status = "Completed (ZIP skipped, CSV extracted)"
-    elif zip_status == "downloaded" and csv_status == "skipped":
-        status = "Completed (ZIP downloaded, CSV skipped)"
-    else:
-        status = "Completed"
-
-    print("-" * 50)
-    print(f"Transit Downloader")
-    print("-" * 50)
-    print(f"  Year:    {year}")
-    print(f"  Month:   {month:02d}")
-    print(f"  ZIP:     {zip_path.name}")
-    print(f"  CSV:     {csv_path.name}")
-    print(f"  Status:  {status}")
+        message = f"{csv_path.name} is already available."
+    report_success("Transit Downloader", message)
     return csv_path
 
 
