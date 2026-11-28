@@ -112,16 +112,13 @@ def clean_passups(input_path, years, output_dir):
     output_dir = Path(output_dir)
     requested_years = list(dict.fromkeys(years))
     results = {}
-    pending_years = []
-
-    for year in requested_years:
-        if (output_dir / f"PassUp-{year:04d}.csv").exists():
-            results[year] = "skipped"
-        else:
-            pending_years.append(year)
-
-    if not pending_years:
+    if not requested_years:
         return results
+    existing_years = {
+        year
+        for year in requested_years
+        if (output_dir / f"PassUp-{year:04d}.csv").exists()
+    }
     if input_path is None:
         raise FileNotFoundError("No downloaded pass-up CSV was found.")
 
@@ -161,14 +158,16 @@ def clean_passups(input_path, years, output_dir):
                     output_header.append(column)
 
             writers = {}
-            for year in pending_years:
+            for year in requested_years:
                 output_path = output_dir / f"PassUp-{year:04d}.csv"
                 output_file = output_path.open("w", encoding="utf-8", newline="")
                 output_files[year] = output_file
                 writer = csv.writer(output_file, lineterminator="\n")
                 writer.writerow(output_header)
                 writers[year] = writer
-                results[year] = "created"
+                results[year] = (
+                    "replaced" if year in existing_years else "created"
+                )
 
             for row_number, row in enumerate(reader, start=2):
                 if len(row) != len(header):
@@ -205,19 +204,12 @@ def main(args=None):
     print("-" * 50)
 
     try:
-        if all(
-            (OUTPUT_DIR / f"PassUp-{year:04d}.csv").exists()
-            for year in config.years
-        ):
-            results = clean_passups(None, config.years, OUTPUT_DIR)
-            input_path = None
-        else:
-            input_path = find_input_file(RAW_DIR)
-            if input_path is None:
-                raise FileNotFoundError(
-                    f"No dated pass-up CSV found in {RAW_DIR}."
-                )
-            results = clean_passups(input_path, config.years, OUTPUT_DIR)
+        input_path = find_input_file(RAW_DIR)
+        if input_path is None:
+            raise FileNotFoundError(
+                f"No dated pass-up CSV found in {RAW_DIR}."
+            )
+        results = clean_passups(input_path, config.years, OUTPUT_DIR)
     except (OSError, RuntimeError) as error:
         print(f"  Error:  {error}")
         print("-" * 50)

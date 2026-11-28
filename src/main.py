@@ -28,9 +28,13 @@ DATA_DIR = PROJECT_ROOT / "data"
 RAW_WEATHER_DAILY = DATA_DIR / "raw" / "weather" / "daily"
 RAW_WEATHER_HOURLY = DATA_DIR / "raw" / "weather" / "hourly"
 RAW_TRANSIT = DATA_DIR / "raw" / "transit"
+
+
+RAW_PASSUP = DATA_DIR / "raw" / "passup"
 STAGING_WEATHER_DAILY = DATA_DIR / "staging" / "weather" / "daily"
 STAGING_WEATHER_HOURLY = DATA_DIR / "staging" / "weather" / "hourly"
 STAGING_TRANSIT = DATA_DIR / "staging" / "transit"
+STAGING_PASSUP = DATA_DIR / "staging" / "passup"
 PROCESSED_WEATHER = DATA_DIR / "processed" / "weather"
 PROCESSED_TRANSIT = DATA_DIR / "processed" / "transit"
 
@@ -61,9 +65,14 @@ Transit (Winnipeg Open Data)
   Monthly on-time performance data, downloaded and cleaned.
   Final file: data/processed/transit/Transit-<Month>-<Year>.csv
 
+Passup (Winnipeg Open Data)
+  All-time transit pass-up data, downloaded and split into calendar years.
+  Yearly files: data/staging/passup/PassUp-<Year>.csv
+  The selected period checks snapshot coverage; outputs are calendar-year files.
+
 What the download option asks
 -----------------------------
-1. Dataset: [w]eather, [t]ransit, or [b]oth
+1. Dataset: [w]eather, [t]ransit, [p]assup, or [b]oth
 2. Period:  [m]onth or [a]cademic year (September-April)
 3. Year, plus month if you chose a single month.
    For an academic year, enter the starting year:
@@ -75,8 +84,8 @@ Where files go
   data/staging/...   cleaned intermediate files
   data/processed/... final cleaned files
 
-Existing outputs are skipped, so rerunning is safe. The summary always
-shows the final file locations, even when nothing new was downloaded.
+Cleaners replace existing outputs when source data is available. Downloaders
+skip files that already exist, and the summary shows final file locations.
 """
 
 
@@ -149,16 +158,6 @@ def file_status(path: Path, before: dict[Path, tuple[int, int]]) -> str:
     return "already present"
 
 
-def is_up_to_date(output: Path, inputs: list[Path]) -> bool:
-    """Return True when output exists and is at least as new as its inputs."""
-    if not output.exists():
-        return False
-    if not inputs or not all(path.exists() for path in inputs):
-        return False
-    output_mtime = output.stat().st_mtime_ns
-    return all(output_mtime >= path.stat().st_mtime_ns for path in inputs)
-
-
 def find_one(directory: Path, pattern: str) -> Path | None:
     """Return the first matching file, or None."""
     if not directory.exists():
@@ -195,14 +194,6 @@ def run_script(script: Path, args: list[str], label: str) -> bool:
     if result.returncode != 0:
         print(f"  {label} failed (exit code {result.returncode}).")
     return result.returncode == 0
-
-
-def print_skip(label: str) -> None:
-    print(f"\n> {label} skipped: output is already up to date")
-
-
-def print_complete(label: str) -> None:
-    print(f"\n> {label}: all outputs are already up to date; skipping.")
 
 
 def ask(prompt: str) -> str:
@@ -322,22 +313,6 @@ def weather_academic_entries(start_year: int) -> list[WeatherMonthEntry]:
     return entries
 
 
-def weather_entry_is_up_to_date(entry: WeatherMonthEntry) -> bool:
-    """Check a weather output against staging and any raw files that exist."""
-    inputs = [entry.hourly_staging, entry.daily_season]
-    hourly_raw = find_one(
-        RAW_WEATHER_HOURLY, f"*_{entry.month:02d}-{entry.year}_P1H.csv"
-    )
-    daily_raw = find_one(
-        RAW_WEATHER_DAILY, f"*_{entry.daily_year}_P1D.csv"
-    )
-    if hourly_raw is not None:
-        inputs.append(hourly_raw)
-    if daily_raw is not None:
-        inputs.append(daily_raw)
-    return is_up_to_date(entry.final, inputs)
-
-
 def transit_academic_entries(start_year: int) -> list[TransitMonthEntry]:
     entries = []
     for year, month in academic_year_months(start_year):
@@ -378,29 +353,6 @@ def run_weather_month(year: int, month: int, report: RunReport) -> None:
 
     report.final_files.append(final_path)
 
-    daily_raw = find_one(RAW_WEATHER_DAILY, f"*_{year}_P1D.csv")
-    hourly_raw = find_one(
-        RAW_WEATHER_HOURLY, f"*_{month:02d}-{year}_P1H.csv"
-    )
-
-    inputs = [hourly_staging, daily_season]
-    if daily_raw is not None:
-        inputs.append(daily_raw)
-    if hourly_raw is not None:
-        inputs.append(hourly_raw)
-
-    if is_up_to_date(final_path, inputs):
-        add_supporting(
-            report,
-            daily_raw,
-            hourly_raw,
-            daily_fall,
-            daily_winter,
-            hourly_staging,
-        )
-        print_complete(f"Weather data for {MONTH_FULL[month]} {year}")
-        return
-
     if not run_script(
         DOWNLOADER_DIR / "daily-weather-download.py",
         ["--year", str(year)],
@@ -425,11 +377,8 @@ def run_weather_month(year: int, month: int, report: RunReport) -> None:
         report, daily_raw, hourly_raw, daily_fall, daily_winter, hourly_staging
     )
 
-    daily_outputs = [daily_fall, daily_winter]
     if daily_raw is None:
         report.add_failure(f"Daily weather file is missing for {year}.")
-    elif all(is_up_to_date(path, [daily_raw]) for path in daily_outputs):
-        print_skip(f"Daily weather cleaner ({year})")
     elif not run_script(
         CLEANER_DIR / "daily-weather-cleaner.py",
         ["--input-filename", daily_raw.name],
@@ -441,8 +390,6 @@ def run_weather_month(year: int, month: int, report: RunReport) -> None:
         report.add_failure(
             f"Hourly weather file is missing for {abbreviation}-{year}."
         )
-    elif is_up_to_date(hourly_staging, [hourly_raw]):
-        print_skip(f"Hourly weather cleaner ({abbreviation}-{year})")
     elif not run_script(
         CLEANER_DIR / "hourly-weather-cleaner.py",
         ["--input-filename", hourly_raw.name],
@@ -460,8 +407,6 @@ def run_weather_month(year: int, month: int, report: RunReport) -> None:
         report.add_failure(
             f"Cannot merge weather data: {daily_season.name} is missing."
         )
-    elif is_up_to_date(final_path, [hourly_staging, daily_season]):
-        print_skip(f"Weather merger ({abbreviation}-{year})")
     elif not run_script(
         CLEANER_DIR / "hourly-daily-weather-merger.py",
         ["--daily-filename", daily_season.name],
@@ -487,11 +432,6 @@ def run_transit_month(year: int, month: int, report: RunReport) -> None:
 
     report.final_files.append(final_path)
 
-    if is_up_to_date(final_path, [staging_csv]):
-        add_supporting(report, raw_zip, staging_csv)
-        print_complete(f"Transit data for {month_name} {year}")
-        return
-
     if not run_script(
         DOWNLOADER_DIR / "monthly-transit-download.py",
         ["--year", str(year), "--month", str(month)],
@@ -505,8 +445,6 @@ def run_transit_month(year: int, month: int, report: RunReport) -> None:
         report.add_failure(
             f"Transit staging CSV is missing for {month_name}-{year}."
         )
-    elif is_up_to_date(final_path, [staging_csv]):
-        print_skip(f"Transit cleaner ({month_name}-{year})")
     elif not run_script(
         CLEANER_DIR / "transit-cleaner.py",
         ["--input-filename", staging_csv.name],
@@ -515,6 +453,51 @@ def run_transit_month(year: int, month: int, report: RunReport) -> None:
         report.add_failure(
             f"Transit cleaner failed for {month_name}-{year}."
         )
+
+
+def run_passup(
+    year: int,
+    report: RunReport,
+    month: int | None = None,
+    end_year: int | None = None,
+) -> None:
+    """Download pass-up data and split the requested calendar year(s)."""
+    requested_years = range(year, (end_year or year) + 1)
+    report.final_files.extend(
+        STAGING_PASSUP / f"PassUp-{requested_year:04d}.csv"
+        for requested_year in requested_years
+    )
+
+    download_args = ["--year", str(year)]
+    if month is not None:
+        download_args.extend(["--month", str(month)])
+    if not run_script(
+        DOWNLOADER_DIR / "passup-download.py",
+        download_args,
+        f"Pass-up download ({year})",
+    ):
+        report.add_failure(f"Pass-up download failed for {year}.")
+
+    snapshots = (
+        sorted(RAW_PASSUP.glob("Transit_Pass-ups_????????.csv"))
+        if RAW_PASSUP.exists()
+        else []
+    )
+    raw_snapshot = snapshots[-1] if snapshots else None
+    add_supporting(report, raw_snapshot)
+    if raw_snapshot is None:
+        report.add_failure("No downloaded pass-up CSV was found.")
+        return
+
+    cleaner_years = (
+        f"{year}-{end_year}" if end_year is not None else str(year)
+    )
+    if not run_script(
+        CLEANER_DIR / "passup-cleaner.py",
+        ["--year", cleaner_years],
+        f"Pass-up cleaner ({cleaner_years})",
+    ):
+        report.add_failure(f"Pass-up cleaner failed for {cleaner_years}.")
 
 
 def run_weather_academic(start_year: int, report: RunReport) -> None:
@@ -530,12 +513,6 @@ def run_weather_academic(start_year: int, report: RunReport) -> None:
         ]
     )
 
-    complete = all(weather_entry_is_up_to_date(entry) for entry in entries)
-
-    if complete:
-        print_complete(f"Weather data for academic year {start_year}")
-        return
-
     if not run_script(
         DOWNLOADER_DIR / "academic-year-weather-download.py",
         ["--year", str(start_year)],
@@ -549,18 +526,10 @@ def run_weather_academic(start_year: int, report: RunReport) -> None:
     # season that belongs to the academic year is merged below.
     for daily_year in (start_year, start_year + 1):
         raw_daily = find_one(RAW_WEATHER_DAILY, f"*_{daily_year}_P1D.csv")
-        daily_outputs = [
-            STAGING_WEATHER_DAILY
-            / f"Daily-Weather-Fall-{daily_year}.csv",
-            STAGING_WEATHER_DAILY
-            / f"Daily-Weather-Winter-{daily_year}.csv",
-        ]
         if raw_daily is None:
             report.add_failure(
                 f"Daily weather file is missing for {daily_year}."
             )
-        elif all(is_up_to_date(path, [raw_daily]) for path in daily_outputs):
-            print_skip(f"Daily weather cleaner ({daily_year})")
         elif not run_script(
             CLEANER_DIR / "daily-weather-cleaner.py",
             ["--input-filename", raw_daily.name],
@@ -581,8 +550,6 @@ def run_weather_academic(start_year: int, report: RunReport) -> None:
             report.add_failure(
                 f"Hourly weather file is missing for {label}."
             )
-        elif is_up_to_date(entry.hourly_staging, [raw_hourly]):
-            print_skip(f"Hourly weather cleaner ({label})")
         elif not run_script(
             CLEANER_DIR / "hourly-weather-cleaner.py",
             ["--input-filename", raw_hourly.name],
@@ -609,13 +576,6 @@ def run_weather_academic(start_year: int, report: RunReport) -> None:
             )
             continue
 
-        if all(
-            is_up_to_date(entry.final, [entry.hourly_staging, daily_season])
-            for entry in group
-        ):
-            print_skip(f"Weather merger ({label})")
-            continue
-
         if not run_script(
             CLEANER_DIR / "hourly-daily-weather-merger.py",
             ["--daily-filename", daily_season.name],
@@ -635,10 +595,6 @@ def run_transit_academic(start_year: int, report: RunReport) -> None:
         ]
     )
 
-    if all(is_up_to_date(entry.final, [entry.staging]) for entry in entries):
-        print_complete(f"Transit data for academic year {start_year}")
-        return
-
     if not run_script(
         DOWNLOADER_DIR / "academic-year-transit-download.py",
         ["--year", str(start_year)],
@@ -655,8 +611,6 @@ def run_transit_academic(start_year: int, report: RunReport) -> None:
             report.add_failure(
                 f"Transit staging CSV is missing for {label}."
             )
-        elif is_up_to_date(entry.final, [entry.staging]):
-            print_skip(f"Transit cleaner ({label})")
         elif not run_script(
             CLEANER_DIR / "transit-cleaner.py",
             ["--input-filename", entry.staging.name],
@@ -714,8 +668,8 @@ def print_summary(
 def download_flow() -> None:
     """Ask what to download, run the pipeline, and print a summary."""
     dataset = ask_choice(
-        "Dataset [w]eather, [t]ransit, [b]oth: ",
-        {"w": "weather", "t": "transit", "b": "both"},
+        "Dataset [w]eather, [t]ransit, [p]assup, [b]oth: ",
+        {"w": "weather", "t": "transit", "p": "passup", "b": "both"},
     )
     period = ask_choice(
         "Period [m]onth, [a]cademic year: ",
@@ -726,6 +680,11 @@ def download_flow() -> None:
         year, month, dataset = ask_monthly_period(dataset)
         before = snapshot_files()
         reports: list[RunReport] = []
+
+        if dataset == "passup":
+            report = RunReport(title=f"Pass-up data for {year}")
+            run_passup(year, report, month=month)
+            reports.append(report)
 
         if dataset in ("weather", "both"):
             report = RunReport(
@@ -751,6 +710,16 @@ def download_flow() -> None:
     )
     before = snapshot_files()
     reports = []
+
+    if dataset == "passup":
+        report = RunReport(
+            title=(
+                f"Pass-up data for academic year {start_year} "
+                f"({start_year}-{start_year + 1})"
+            )
+        )
+        run_passup(start_year, report, end_year=start_year + 1)
+        reports.append(report)
 
     if dataset in ("weather", "both"):
         report = RunReport(

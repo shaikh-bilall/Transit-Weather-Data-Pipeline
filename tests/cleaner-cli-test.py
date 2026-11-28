@@ -1,8 +1,13 @@
 """Tests for the cleaner command-line interfaces."""
 
 import importlib.util
+import io
+import tempfile
+from contextlib import redirect_stdout
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, mock
+
+import pandas as pd
 
 _cleaner_dir = (
     Path(__file__).resolve().parent.parent
@@ -31,6 +36,9 @@ hourly_weather_cleaner = _load_cleaner(
 weather_merger = _load_cleaner(
     "hourly_daily_weather_merger", "hourly-daily-weather-merger.py"
 )
+passup_neighborhood_merger = _load_cleaner(
+    "passup_neighborhood_merger", "passup-neighborhood-merger.py"
+)
 
 
 class TestCleanerCli(TestCase):
@@ -52,6 +60,11 @@ class TestCleanerCli(TestCase):
                 "--daily-filename",
                 "Daily-Weather-Fall-2023.csv",
             ),
+            (
+                passup_neighborhood_merger,
+                "--input-filename",
+                "PassUp-2023.csv",
+            ),
         ]
 
         for cleaner, option, filename in cases:
@@ -66,6 +79,7 @@ class TestCleanerCli(TestCase):
             daily_weather_cleaner,
             hourly_weather_cleaner,
             weather_merger,
+            passup_neighborhood_merger,
         ):
             with self.subTest(cleaner=cleaner.__name__):
                 with self.assertRaises(SystemExit):
@@ -77,6 +91,7 @@ class TestCleanerCli(TestCase):
             "en_climate_daily_MB_502S001_2023_P1D.csv",
             "en_climate_hourly_MB_502S001_07-2023_P1H.csv",
             "Daily-Weather-Fall-2023.csv",
+            "PassUp-2023.csv",
         )
 
         for cleaner, filename in zip(
@@ -85,12 +100,39 @@ class TestCleanerCli(TestCase):
                 daily_weather_cleaner,
                 hourly_weather_cleaner,
                 weather_merger,
+                passup_neighborhood_merger,
             ),
             filenames,
         ):
             with self.subTest(cleaner=cleaner.__name__):
                 with self.assertRaises(SystemExit):
                     cleaner.parse_args([filename])
+
+    def test_neighborhood_merger_processes_the_requested_input(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            input_dir = Path(tmpdir) / "staging"
+            output_dir = Path(tmpdir) / "processed"
+            input_path = input_dir / "unusual-input.csv"
+            output_path = output_dir / "unusual-input-by-Neighborhood.csv"
+
+            with (
+                mock.patch.object(passup_neighborhood_merger, "INPUT_DIR", input_dir),
+                mock.patch.object(
+                    passup_neighborhood_merger, "OUTPUT_DIR", output_dir
+                ),
+                mock.patch.object(
+                    passup_neighborhood_merger,
+                    "match_neighborhoods",
+                    return_value=(pd.DataFrame({"neighborhood": ["Central"]}), 0),
+                ) as match_neighborhoods,
+                redirect_stdout(io.StringIO()),
+            ):
+                passup_neighborhood_merger.main(
+                    ["--input-filename", input_path.name]
+                )
+
+            match_neighborhoods.assert_called_once_with(input_path, output_path)
+            self.assertTrue(output_dir.is_dir())
 
 
 if __name__ == "__main__":

@@ -171,7 +171,7 @@ class TestCleanPassups(TestCase):
                 "-97.132,49.807,value\n",
             )
 
-    def test_existing_year_is_skipped_without_being_overwritten(self):
+    def test_existing_year_is_replaced(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             input_path = root / "input.csv"
@@ -194,11 +194,12 @@ class TestCleanPassups(TestCase):
                 input_path, [2023, 2024], output_dir
             )
 
-            self.assertEqual(result, {2023: "skipped", 2024: "created"})
+            self.assertEqual(result, {2023: "replaced", 2024: "created"})
             self.assertEqual(
                 existing.read_text(encoding="utf-8"),
-                "Pass-Up ID,Time\n"
-                "keep,2023-01-01T00:01:00.000\n",
+                "Pass-Up ID,Time,Route Number,Route Destination,"
+                "Longitude,Latitude\n"
+                "one,2023-01-01T00:01:00.000,16,Airport,-97.132,49.807\n",
             )
             self.assertTrue((output_dir / "PassUp-2024.csv").exists())
 
