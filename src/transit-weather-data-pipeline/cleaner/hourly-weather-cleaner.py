@@ -7,7 +7,7 @@ import pandas as pd
 # Ensure the parent package is importable when running the script directly
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import MONTH_ABBR
+from utils import HOURLY_WEATHER_COLUMN_MAP, MONTH_ABBR, WEATHER_HOURLY_DIRS
 
 
 def parse_args(args=None):
@@ -22,21 +22,8 @@ def parse_args(args=None):
     return parser.parse_args(args)
 
 
-# Directory globals
-INPUT_DIR = Path("data/raw/weather/hourly")
-OUTPUT_DIR = Path("data/staging/weather/hourly")
-
-# noinspection SpellCheckingInspection
-COLUMN_MAP = {
-    "Longitude (x)": "Station Longitude",
-    "Latitude (y)": "Station Latitude",
-    "Station Name": "Station Name",
-    "Climate ID": "Station Climate ID",
-    "Time (LST)": "Time (LST)",
-    "Temp (°C)": "Temperature (Celsius)",
-    "Precip. Amount (mm)": "Precipitation (mm)",
-    "Wind Chill": "Wind Chill",
-}
+INPUT_DIR = WEATHER_HOURLY_DIRS["raw"]
+OUTPUT_DIR = WEATHER_HOURLY_DIRS["staging"]
 
 DATE_PARTS = ["Year", "Month", "Day"]
 
@@ -67,7 +54,7 @@ def clean_csv(
     df = pd.read_csv(input_path, encoding="utf-8-sig", low_memory=False)
     df.columns = df.columns.str.strip()
 
-    required = list(COLUMN_MAP) + DATE_PARTS
+    required = list(HOURLY_WEATHER_COLUMN_MAP) + DATE_PARTS
     missing = [c for c in required if c not in df.columns]
     if missing:
         print(f"{'─' * 50}")
@@ -79,7 +66,7 @@ def clean_csv(
 
     df["Date"] = pd.to_datetime(df[DATE_PARTS]).dt.strftime("%Y-%m-%d")
 
-    df = df.rename(columns=COLUMN_MAP)[OUTPUT_ORDER]
+    df = df.rename(columns=HOURLY_WEATHER_COLUMN_MAP)[OUTPUT_ORDER]
     df.to_csv(output_path, index=False, encoding="utf-8-sig")
 
     print(f"{'─' * 50}")

@@ -41,14 +41,10 @@ class TestParseArgs(TestCase):
             )
 
     def test_output_directory_is_staging_passup(self):
-        expected = (
-            Path(__file__).resolve().parents[1]
-            / "data"
-            / "staging"
-            / "passup"
+        self.assertEqual(
+            passup_cleaner.OUTPUT_DIR,
+            passup_cleaner.PASSUP_DIRS["staging"],
         )
-
-        self.assertEqual(passup_cleaner.OUTPUT_DIR, expected)
 
 
 class TestFindInputFile(TestCase):

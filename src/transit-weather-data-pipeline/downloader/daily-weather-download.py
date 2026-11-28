@@ -12,9 +12,13 @@ from email.message import Message
 from pathlib import Path
 from urllib.parse import urlencode
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from utils import WEATHER_DAILY_DIRS, build_weather_download_params  # noqa: E402
+
+
 BASE_URL = "https://climate.weather.gc.ca/climate_data/bulk_data_e.html"
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-DATA_DIR = PROJECT_ROOT / "data" / "raw" / "weather" / "daily"
+DATA_DIR = WEATHER_DAILY_DIRS["raw"]
 DEFAULT_STATION_ID = 27174
 
 
@@ -49,15 +53,7 @@ def parse_args(args=None):
 
 def get_download_url(year, station_id=DEFAULT_STATION_ID):
     """Construct the Environment Canada daily CSV download URL."""
-    params = {
-        "format": "csv",
-        "stationID": station_id,
-        "Year": year,
-        "Month": 1,
-        "Day": 1,
-        "timeframe": 2,
-        "submit": "Download Data",
-    }
+    params = build_weather_download_params(year, 1, station_id, 2)
     return f"{BASE_URL}?{urlencode(params)}"
 
 

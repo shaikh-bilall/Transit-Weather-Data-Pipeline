@@ -31,7 +31,7 @@ class TestTransitValidator(TestCase):
     def test_default_transit_directory_is_under_project_root(self):
         self.assertEqual(
             transit_validator.TRANSIT_DIR,
-            _project_root / "data" / "processed" / "transit",
+            transit_validator.TRANSIT_DIRS["processed"],
         )
 
     def tearDown(self):

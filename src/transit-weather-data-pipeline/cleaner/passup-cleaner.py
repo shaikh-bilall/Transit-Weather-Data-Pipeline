@@ -9,13 +9,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils import MONTH_ABBR  # noqa: E402
+from utils import MONTH_ABBR, PASSUP_DIRS  # noqa: E402
 
 
-RAW_DIR = Path(__file__).resolve().parents[3] / "data" / "raw" / "passup"
-OUTPUT_DIR = (
-    Path(__file__).resolve().parents[3] / "data" / "staging" / "passup"
-)
+RAW_DIR = PASSUP_DIRS["raw"]
+OUTPUT_DIR = PASSUP_DIRS["staging"]
 TIME_COLUMN = "Time"
 ROUTE_NUMBER_COLUMN = "Route Number"
 ROUTE_DESTINATION_COLUMN = "Route Destination"

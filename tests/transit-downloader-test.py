@@ -167,6 +167,101 @@ class TestExtractCsv(TestCase):
             self.assertIn("not a valid zip file", output.getvalue().lower())
 
 
+class TestMain(TestCase):
+    """Test download and extraction decisions for existing files."""
+
+    def _run_main(self, root):
+        raw_dir = root / "raw"
+        staging_dir = root / "staging"
+        zip_path = raw_dir / "on_time_performance_2023_07.zip"
+        csv_path = staging_dir / "on_time_performance_2023_07.csv"
+        with mock.patch.object(
+            transit_download,
+            "TRANSIT_DIRS",
+            {"raw": raw_dir, "staging": staging_dir},
+        ), redirect_stdout(io.StringIO()):
+            result = transit_download.main(["--year", "2023", "--month", "7"])
+        return result, zip_path, csv_path
+
+    def _write_zip(self, zip_path):
+        zip_path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zip_path, "w") as zf:
+            zf.writestr("data.csv", "col1,col2\n1,2\n")
+
+    def test_downloads_and_extracts_when_zip_and_csv_are_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+
+            def save_zip(_url, filename):
+                self._write_zip(Path(filename))
+
+            with mock.patch.object(
+                transit_download.urllib.request, "urlretrieve", side_effect=save_zip
+            ) as retrieve:
+                result, zip_path, csv_path = self._run_main(root)
+
+            retrieve.assert_called_once()
+            self.assertTrue(zip_path.exists())
+            self.assertEqual(result, csv_path)
+            self.assertEqual(csv_path.read_text(), "col1,col2\n1,2\n")
+
+    def test_extracts_existing_zip_without_downloading(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            zip_path = root / "raw" / "on_time_performance_2023_07.zip"
+            self._write_zip(zip_path)
+
+            with mock.patch.object(
+                transit_download.urllib.request, "urlretrieve"
+            ) as retrieve:
+                result, _, csv_path = self._run_main(root)
+
+            retrieve.assert_not_called()
+            self.assertEqual(result, csv_path)
+            self.assertEqual(csv_path.read_text(), "col1,col2\n1,2\n")
+
+    def test_skips_download_and_extraction_when_csv_exists_without_zip(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            csv_path = root / "staging" / "on_time_performance_2023_07.csv"
+            csv_path.parent.mkdir(parents=True)
+            csv_path.write_text("existing csv\n")
+
+            with mock.patch.object(
+                transit_download.urllib.request, "urlretrieve"
+            ) as retrieve, mock.patch.object(
+                transit_download, "extract_csv", wraps=transit_download.extract_csv
+            ) as extract:
+                result, zip_path, actual_csv_path = self._run_main(root)
+
+            retrieve.assert_not_called()
+            extract.assert_not_called()
+            self.assertFalse(zip_path.exists())
+            self.assertEqual(result, actual_csv_path)
+            self.assertEqual(csv_path.read_text(), "existing csv\n")
+
+    def test_skips_download_and_extraction_when_zip_and_csv_exist(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            zip_path = root / "raw" / "on_time_performance_2023_07.zip"
+            csv_path = root / "staging" / "on_time_performance_2023_07.csv"
+            self._write_zip(zip_path)
+            csv_path.parent.mkdir(parents=True)
+            csv_path.write_text("existing csv\n")
+
+            with mock.patch.object(
+                transit_download.urllib.request, "urlretrieve"
+            ) as retrieve, mock.patch.object(
+                transit_download, "extract_csv", wraps=transit_download.extract_csv
+            ) as extract:
+                result, _, actual_csv_path = self._run_main(root)
+
+            retrieve.assert_not_called()
+            extract.assert_not_called()
+            self.assertEqual(result, actual_csv_path)
+            self.assertEqual(csv_path.read_text(), "existing csv\n")
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main()

@@ -17,8 +17,12 @@ HOURLY_DOWNLOADER = DOWNLOADER_DIR / "hourly-weather-download.py"
 DAILY_CLEANER = CLEANER_DIR / "daily-weather-cleaner.py"
 HOURLY_CLEANER = CLEANER_DIR / "hourly-weather-cleaner.py"
 WEATHER_MERGER = CLEANER_DIR / "hourly-daily-weather-merger.py"
-RAW_DAILY_DIR = PROJECT_ROOT / "data" / "raw" / "weather" / "daily"
-RAW_HOURLY_DIR = PROJECT_ROOT / "data" / "raw" / "weather" / "hourly"
+sys.path.insert(0, str(PACKAGE_DIR))
+
+from utils import WEATHER_DAILY_DIRS, WEATHER_HOURLY_DIRS  # noqa: E402
+
+RAW_DAILY_DIR = WEATHER_DAILY_DIRS["raw"]
+RAW_HOURLY_DIR = WEATHER_HOURLY_DIRS["raw"]
 
 
 def parse_args(args=None):

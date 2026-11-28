@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import MONTH_NAMES
+from utils import MONTH_NAMES, PASSUP_DIRS
 
 DOWNLOAD_URL = (
     "https://data.winnipeg.ca/api/v3/views/mer2-irmb/export.csv"
@@ -142,9 +142,7 @@ def download_data(year, raw_dir, month=None, today=None):
 def main(args=None):
     """Run the pass-up downloader."""
     config = parse_args(args)
-    script_dir = Path(__file__).resolve().parent
-    project_root = script_dir.parent.parent.parent
-    raw_dir = project_root / "data" / "raw" / "passup"
+    raw_dir = PASSUP_DIRS["raw"]
 
     print("-" * 50)
     print("Pass-up Downloader")

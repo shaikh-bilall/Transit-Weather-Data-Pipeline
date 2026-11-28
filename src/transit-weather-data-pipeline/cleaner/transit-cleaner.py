@@ -6,7 +6,7 @@ from pathlib import Path
 # Ensure the parent package is importable when running the script directly
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import MONTH_FULL
+from utils import MONTH_FULL, TRANSIT_DIRS
 
 
 def parse_args(args=None):
@@ -21,9 +21,8 @@ def parse_args(args=None):
     return parser.parse_args(args)
 
 
-# Directory globals
-INPUT_DIR = Path("data/staging/transit")
-OUTPUT_DIR = Path("data/processed/transit")
+INPUT_DIR = TRANSIT_DIRS["staging"]
+OUTPUT_DIR = TRANSIT_DIRS["processed"]
 
 # Names used to find the real header row.
 SCHEDULED_COL = "Scheduled Time"

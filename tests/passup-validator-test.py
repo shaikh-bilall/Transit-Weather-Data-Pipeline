@@ -34,7 +34,7 @@ class TestPassupValidator(TestCase):
     def test_default_passup_directory_is_under_project_root(self):
         self.assertEqual(
             passup_validator.PASSUP_DIR,
-            _project_root / "data" / "processed" / "passup",
+            passup_validator.PASSUP_DIRS["processed"],
         )
 
     def write_month(self, year, month, contents="header,value\nrow,data\n"):

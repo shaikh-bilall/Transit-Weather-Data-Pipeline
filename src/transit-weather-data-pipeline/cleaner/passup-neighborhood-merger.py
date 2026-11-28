@@ -7,6 +7,15 @@ import pandas as pd
 from shapely import wkt
 from shapely.validation import make_valid
 
+PACKAGE_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PACKAGE_DIR))
+
+from utils import (
+    NEIGHBORHOOD_DIRS,
+    PASSUP_DIRS,
+    PASSUP_NEIGHBORHOOD_RENAME_MAP,
+)
+
 
 def parse_args(args=None):
     parser = argparse.ArgumentParser(
@@ -20,12 +29,9 @@ def parse_args(args=None):
     return parser.parse_args(args)
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-INPUT_DIR = PROJECT_ROOT / "data" / "staging" / "passup"
-NEIGHBORHOODS_CSV = (
-    PROJECT_ROOT / "data" / "raw" / "neighborhood" / "Neighbourhood.csv"
-)
-OUTPUT_DIR = PROJECT_ROOT / "data" / "processed" / "passup"
+INPUT_DIR = PASSUP_DIRS["staging"]
+NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["raw"] / "Neighbourhood.csv"
+OUTPUT_DIR = PASSUP_DIRS["processed"]
 
 NAME_COL = "Name"
 GEOM_COL = "Location"
@@ -61,7 +67,7 @@ def match_neighborhoods(input_path, output_path):
     joined = joined[~joined.index.duplicated(keep="first")]
 
     result = pd.DataFrame(joined.drop(columns=["geometry", "index_right"]))
-    result = result.rename(columns={NAME_COL: "neighborhood"})
+    result = result.rename(columns=PASSUP_NEIGHBORHOOD_RENAME_MAP)
     result.to_csv(output_path, index=False)
 
     return result, invalid_count

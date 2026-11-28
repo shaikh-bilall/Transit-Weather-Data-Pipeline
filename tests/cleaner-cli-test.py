@@ -42,6 +42,60 @@ passup_neighborhood_merger = _load_cleaner(
 
 
 class TestCleanerCli(TestCase):
+    def test_cleaner_directories_use_shared_directory_maps(self):
+        cases = (
+            (
+                transit_cleaner,
+                {"INPUT_DIR": transit_cleaner.TRANSIT_DIRS["staging"]},
+                transit_cleaner.TRANSIT_DIRS["processed"],
+            ),
+            (
+                daily_weather_cleaner,
+                {"INPUT_DIR": daily_weather_cleaner.WEATHER_DAILY_DIRS["raw"]},
+                daily_weather_cleaner.WEATHER_DAILY_DIRS["staging"],
+            ),
+            (
+                hourly_weather_cleaner,
+                {"INPUT_DIR": hourly_weather_cleaner.WEATHER_HOURLY_DIRS["raw"]},
+                hourly_weather_cleaner.WEATHER_HOURLY_DIRS["staging"],
+            ),
+            (
+                weather_merger,
+                {
+                    "DAILY_INPUT_DIR": weather_merger.WEATHER_DAILY_DIRS[
+                        "staging"
+                    ],
+                    "HOURLY_INPUT_DIR": weather_merger.WEATHER_HOURLY_DIRS[
+                        "staging"
+                    ],
+                },
+                weather_merger.WEATHER_DIRS["processed"],
+            ),
+            (
+                passup_neighborhood_merger,
+                {
+                    "INPUT_DIR": passup_neighborhood_merger.PASSUP_DIRS[
+                        "staging"
+                    ]
+                },
+                passup_neighborhood_merger.PASSUP_DIRS["processed"],
+            ),
+        )
+
+        for cleaner, expected_inputs, expected_output in cases:
+            with self.subTest(cleaner=cleaner.__name__):
+                for directory_name, expected_input in expected_inputs.items():
+                    self.assertEqual(
+                        getattr(cleaner, directory_name), expected_input
+                    )
+                self.assertEqual(cleaner.OUTPUT_DIR, expected_output)
+
+        self.assertEqual(
+            passup_neighborhood_merger.NEIGHBORHOODS_CSV,
+            passup_neighborhood_merger.NEIGHBORHOOD_DIRS["raw"]
+            / "Neighbourhood.csv",
+        )
+
     def test_named_input_filenames_are_accepted(self):
         cases = [
             (transit_cleaner, "--input-filename", "on_time_performance_2023_07.csv"),

@@ -8,7 +8,14 @@ from pandas.errors import MergeError
 # Ensure the parent package is importable when running the script directly
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import MONTH_ABBR, MONTH_TO_SEASON
+from utils import (
+    MONTH_ABBR,
+    MONTH_TO_SEASON,
+    WEATHER_MERGER_KEY_DTYPES,
+    WEATHER_DIRS,
+    WEATHER_DAILY_DIRS,
+    WEATHER_HOURLY_DIRS,
+)
 
 
 def parse_args(args=None):
@@ -28,10 +35,9 @@ def parse_args(args=None):
     return parser.parse_args(args)
 
 
-# Hardcoded directory globals
-DAILY_INPUT_DIR = Path("data/staging/weather/daily")
-HOURLY_INPUT_DIR = Path("data/staging/weather/hourly")
-OUTPUT_DIR = Path("data/processed/weather")
+DAILY_INPUT_DIR = WEATHER_DAILY_DIRS["staging"]
+HOURLY_INPUT_DIR = WEATHER_HOURLY_DIRS["staging"]
+OUTPUT_DIR = WEATHER_DIRS["processed"]
 
 # Discover matching hourly files in the hourly staging directory
 def discover_hourly_files(year: str, season_months: list, month: int | None = None) -> list:
@@ -54,11 +60,13 @@ def discover_hourly_files(year: str, season_months: list, month: int | None = No
 JOIN_KEY = "Date"
 SNOW_COLUMN = "Snow On Ground (cm)"
 
-KEY_DTYPES = {"Date": str}
-
-
 def read_csv(path: Path) -> pd.DataFrame:
-    df = pd.read_csv(path, encoding="utf-8-sig", low_memory=False, dtype=KEY_DTYPES)
+    df = pd.read_csv(
+        path,
+        encoding="utf-8-sig",
+        low_memory=False,
+        dtype=WEATHER_MERGER_KEY_DTYPES,
+    )
     df.columns = df.columns.str.strip()
     return df
 

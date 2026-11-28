@@ -3,24 +3,15 @@
 
 import argparse
 import csv
+import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-TRANSIT_DIR = PROJECT_ROOT / "data" / "processed" / "transit"
-MONTH_NAMES = {
-    1: "January",
-    2: "February",
-    3: "March",
-    4: "April",
-    5: "May",
-    6: "June",
-    7: "July",
-    8: "August",
-    9: "September",
-    10: "October",
-    11: "November",
-    12: "December",
-}
+PACKAGE_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PACKAGE_DIR))
+
+from utils import MONTH_FULL as MONTH_NAMES, TRANSIT_DIRS  # noqa: E402
+
+TRANSIT_DIR = TRANSIT_DIRS["processed"]
 
 
 def parse_args(args=None):

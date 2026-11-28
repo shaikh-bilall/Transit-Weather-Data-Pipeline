@@ -45,7 +45,7 @@ class TestWeatherValidator(TestCase):
     def test_default_weather_directory_is_under_project_root(self):
         self.assertEqual(
             weather_validator.WEATHER_DIR,
-            _project_root / "data" / "processed" / "weather",
+            weather_validator.WEATHER_DIRS["processed"],
         )
 
     def test_academic_year_months_cross_calendar_years(self):

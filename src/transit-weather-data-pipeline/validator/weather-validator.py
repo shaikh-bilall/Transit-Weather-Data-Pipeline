@@ -3,20 +3,15 @@
 
 import argparse
 import csv
+import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-WEATHER_DIR = PROJECT_ROOT / "data" / "processed" / "weather"
-MONTH_ABBR = {
-    1: "Jan",
-    2: "Feb",
-    3: "Mar",
-    4: "Apr",
-    9: "Sep",
-    10: "Oct",
-    11: "Nov",
-    12: "Dec",
-}
+PACKAGE_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PACKAGE_DIR))
+
+from utils import ACADEMIC_YEAR_MONTH_ABBR as MONTH_ABBR, WEATHER_DIRS  # noqa: E402
+
+WEATHER_DIR = WEATHER_DIRS["processed"]
 
 
 def parse_args(args=None):

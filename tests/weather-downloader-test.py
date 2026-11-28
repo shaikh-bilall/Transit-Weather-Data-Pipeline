@@ -30,6 +30,12 @@ hourly_download = _load_downloader("hourly_weather_download", "hourly-weather-do
 
 
 class TestDailyParseArgs(TestCase):
+    def test_default_data_directory_comes_from_weather_directory_map(self):
+        self.assertEqual(
+            daily_download.DATA_DIR,
+            daily_download.WEATHER_DAILY_DIRS["raw"],
+        )
+
     def test_station_id_defaults_to_27174(self):
         args = daily_download.parse_args(["--year", "2023"])
 
@@ -158,6 +164,12 @@ class TestDailyDownloadCsv(TestCase):
 
 
 class TestHourlyParseArgs(TestCase):
+    def test_default_data_directory_comes_from_weather_directory_map(self):
+        self.assertEqual(
+            hourly_download.DATA_DIR,
+            hourly_download.WEATHER_HOURLY_DIRS["raw"],
+        )
+
     def test_station_id_defaults_to_27174(self):
         args = hourly_download.parse_args(["--year", "2023", "--month", "7"])
 

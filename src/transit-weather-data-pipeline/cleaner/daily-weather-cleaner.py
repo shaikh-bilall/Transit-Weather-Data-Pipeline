@@ -7,7 +7,12 @@ import pandas as pd
 # Ensure the parent package is importable when running the script directly
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import MONTH_ABBR, MONTH_TO_SEASON
+from utils import (
+    DAILY_WEATHER_COLUMN_MAP,
+    MONTH_ABBR,
+    MONTH_TO_SEASON,
+    WEATHER_DAILY_DIRS,
+)
 
 
 def parse_args(args=None):
@@ -22,20 +27,11 @@ def parse_args(args=None):
     return parser.parse_args(args)
 
 
-# Directory globals
-INPUT_DIR = Path("data/raw/weather/daily")
-OUTPUT_DIR = Path("data/staging/weather/daily")
+INPUT_DIR = WEATHER_DAILY_DIRS["raw"]
+OUTPUT_DIR = WEATHER_DAILY_DIRS["staging"]
 
 MONTH_COLUMN = "Month"
 DATE_PARTS = ["Year", "Month", "Day"]
-
-COLUMN_MAP = {
-    "Longitude (x)": "Station Longitude",
-    "Latitude (y)": "Station Latitude",
-    "Station Name": "Station Name",
-    "Climate ID": "Station Climate ID",
-    "Snow on Grnd (cm)": "Snow On Ground (cm)",
-}
 
 OUTPUT_ORDER = [
     "Station Longitude",
@@ -59,7 +55,7 @@ def clean_csv(input_path: Path, output_path: Path, season: str) -> None:
     df = pd.read_csv(input_path, encoding="utf-8-sig", low_memory=False)
     df.columns = df.columns.str.strip()
 
-    required = list(COLUMN_MAP) + DATE_PARTS
+    required = list(DAILY_WEATHER_COLUMN_MAP) + DATE_PARTS
     missing = [c for c in required if c not in df.columns]
     if missing:
         print(f"{'─' * 50}")
@@ -76,7 +72,7 @@ def clean_csv(input_path: Path, output_path: Path, season: str) -> None:
 
     df["Date"] = pd.to_datetime(df[DATE_PARTS]).dt.strftime("%Y-%m-%d")
 
-    df = df.rename(columns=COLUMN_MAP)[OUTPUT_ORDER]
+    df = df.rename(columns=DAILY_WEATHER_COLUMN_MAP)[OUTPUT_ORDER]
     df.to_csv(output_path, index=False, encoding="utf-8-sig")
 
     rows = len(df)

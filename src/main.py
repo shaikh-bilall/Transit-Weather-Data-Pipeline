@@ -25,24 +25,34 @@ DOWNLOADER_DIR = PACKAGE_DIR / "downloader"
 CLEANER_DIR = PACKAGE_DIR / "cleaner"
 EXPORTER_DIR = PACKAGE_DIR / "exporter"
 
-DATA_DIR = PROJECT_ROOT / "data"
-RAW_WEATHER_DAILY = DATA_DIR / "raw" / "weather" / "daily"
-RAW_WEATHER_HOURLY = DATA_DIR / "raw" / "weather" / "hourly"
-RAW_TRANSIT = DATA_DIR / "raw" / "transit"
-
-
-RAW_PASSUP = DATA_DIR / "raw" / "passup"
-STAGING_WEATHER_DAILY = DATA_DIR / "staging" / "weather" / "daily"
-STAGING_WEATHER_HOURLY = DATA_DIR / "staging" / "weather" / "hourly"
-STAGING_TRANSIT = DATA_DIR / "staging" / "transit"
-STAGING_PASSUP = DATA_DIR / "staging" / "passup"
-PROCESSED_WEATHER = DATA_DIR / "processed" / "weather"
-PROCESSED_TRANSIT = DATA_DIR / "processed" / "transit"
-PROCESSED_PASSUP = DATA_DIR / "processed" / "passup"
-
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import MONTH_ABBR, MONTH_FULL, MONTH_NAMES, MONTH_TO_SEASON  # noqa: E402
+from utils import (  # noqa: E402
+    DOWNLOAD_DATASET_CHOICES,
+    DOWNLOAD_PERIOD_CHOICES,
+    MONTH_ABBR,
+    MONTH_ALIASES,
+    MONTH_FULL,
+    MONTH_TO_SEASON,
+    PASSUP_DIRS,
+    TRANSIT_DIRS,
+    WEATHER_DIRS,
+    WEATHER_DAILY_DIRS,
+    WEATHER_HOURLY_DIRS,
+    snapshot_file_metadata,
+)
+
+RAW_WEATHER_DAILY = WEATHER_DAILY_DIRS["raw"]
+RAW_WEATHER_HOURLY = WEATHER_HOURLY_DIRS["raw"]
+RAW_TRANSIT = TRANSIT_DIRS["raw"]
+RAW_PASSUP = PASSUP_DIRS["raw"]
+STAGING_WEATHER_DAILY = WEATHER_DAILY_DIRS["staging"]
+STAGING_WEATHER_HOURLY = WEATHER_HOURLY_DIRS["staging"]
+STAGING_TRANSIT = TRANSIT_DIRS["staging"]
+STAGING_PASSUP = PASSUP_DIRS["staging"]
+PROCESSED_WEATHER = WEATHER_DIRS["processed"]
+PROCESSED_TRANSIT = TRANSIT_DIRS["processed"]
+PROCESSED_PASSUP = PASSUP_DIRS["processed"]
 
 # The daily weather cleaner and merger only map Fall (Sep-Dec) and Winter
 # (Jan-Apr), so the merged weather output is only available for these months.
@@ -51,9 +61,6 @@ WEATHER_MONTHS = {
     for number, abbreviation in MONTH_ABBR.items()
     if abbreviation in MONTH_TO_SEASON
 }
-
-MONTH_ALIASES = dict(MONTH_NAMES)
-MONTH_ALIASES["sept"] = 9
 
 HELP_TEXT = """
 What you can download
@@ -151,13 +158,7 @@ def display_path(path: Path) -> str:
 
 def snapshot_files() -> dict[Path, tuple[int, int]]:
     """Record size and modification time for every file under data/."""
-    if not DATA_DIR.exists():
-        return {}
-    return {
-        path: (path.stat().st_size, path.stat().st_mtime_ns)
-        for path in DATA_DIR.rglob("*")
-        if path.is_file()
-    }
+    return snapshot_file_metadata(DATA_DIR)
 
 
 def file_status(path: Path, before: dict[Path, tuple[int, int]]) -> str:
@@ -668,11 +669,11 @@ def download_flow() -> None:
     """Ask what to download, run the pipeline, and print a summary."""
     dataset = ask_choice(
         "Dataset [w]eather, [t]ransit, [p]assup, [b]oth: ",
-        {"w": "weather", "t": "transit", "p": "passup", "b": "both"},
+        DOWNLOAD_DATASET_CHOICES,
     )
     period = ask_choice(
         "Period [m]onth, [a]cademic year: ",
-        {"m": "month", "a": "academic"},
+        DOWNLOAD_PERIOD_CHOICES,
     )
 
     if period == "month":

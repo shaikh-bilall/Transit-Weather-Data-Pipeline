@@ -18,7 +18,7 @@ from pathlib import Path
 # Ensure the parent package is importable when running the script directly
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import MONTH_NAMES
+from utils import MONTH_NAMES, TRANSIT_DIRS
 
 # Base URL pattern for monthly ZIP files
 BASE_URL = (
@@ -186,25 +186,29 @@ def main(args=None):
     year = config.year
     month = config.month_num
 
-    # Determine base directory (project root)
-    script_dir = Path(__file__).resolve().parent
-    project_root = script_dir.parent.parent.parent
-    raw_dir = project_root / "data" / "raw" / "transit"
-    staging_dir = project_root / "data" / "staging" / "transit"
+    raw_dir = TRANSIT_DIRS["raw"]
+    staging_dir = TRANSIT_DIRS["staging"]
 
     # Construct paths
     zip_filename = f"on_time_performance_{year}_{month:02d}.zip"
     zip_path = raw_dir / zip_filename
+    csv_filename = f"on_time_performance_{year}_{month:02d}.csv"
+    csv_path = staging_dir / csv_filename
 
-    # Download ZIP
-    zip_path, zip_status = download_zip(get_download_url(year, month), zip_path)
+    if csv_path.exists():
+        print(f"  Skipped: {csv_filename} already exists.")
+        zip_status = "skipped"
+        csv_status = "skipped"
+    else:
+        # Download ZIP
+        zip_path, zip_status = download_zip(get_download_url(year, month), zip_path)
 
-    # Extract CSV
-    csv_path, csv_status = extract_csv(zip_path, staging_dir)
+        # Extract CSV
+        csv_path, csv_status = extract_csv(zip_path, staging_dir)
 
     # Determine overall status
     if zip_status == "skipped" and csv_status == "skipped":
-        status = "Skipped (files already exist)"
+        status = "Skipped (CSV already exists)"
     elif zip_status == "skipped" and csv_status == "extracted":
         status = "Completed (ZIP skipped, CSV extracted)"
     elif zip_status == "downloaded" and csv_status == "skipped":

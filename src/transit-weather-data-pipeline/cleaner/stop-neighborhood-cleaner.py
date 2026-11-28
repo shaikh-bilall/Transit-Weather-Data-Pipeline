@@ -2,8 +2,12 @@ import pandas as pd
 import sys
 from pathlib import Path
 
-INPUT_PATH = r"C:\Users\bilal\OneDrive\Documents\G-Drive Off-Sync\3380-Project Datasets\Raw Dataset\Neighborhood\Stops-by-Neighborhood.csv"
-OUTPUT_PATH = r"C:\Users\bilal\OneDrive\Documents\G-Drive Off-Sync\3380-Project Datasets\Raw Dataset\Neighborhood\Stops-by-Neighborhood-Cleaned.csv"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from utils import NEIGHBORHOOD_DIRS  # noqa: E402
+
+INPUT_PATH = NEIGHBORHOOD_DIRS["staging"] / "Stops-by-Neighborhood.csv"
+OUTPUT_PATH = NEIGHBORHOOD_DIRS["processed"] / "Stops-by-Neighborhood-Cleaned.csv"
 
 try:
     # Read the CSV file
@@ -13,6 +17,7 @@ try:
     df = df[["Stop Number", "Neighborhood"]]
 
     # Save the result to a new CSV file
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUTPUT_PATH, index=False)
 
     print(f"{'─' * 50}")

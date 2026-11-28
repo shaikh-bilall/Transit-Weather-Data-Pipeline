@@ -17,7 +17,46 @@ sys.modules[_spec.name] = pipeline_main
 _spec.loader.exec_module(pipeline_main)
 
 
+class TestSnapshotFileMetadata(TestCase):
+    def test_missing_directory_returns_empty_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_directory = Path(tmpdir) / "missing"
+
+            self.assertEqual(
+                pipeline_main.snapshot_file_metadata(missing_directory), {}
+            )
+
+    def test_snapshot_contains_file_size_and_modification_time(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            directory = Path(tmpdir)
+            file_path = directory / "snapshot.txt"
+            file_path.write_text("snapshot", encoding="utf-8")
+
+            expected_metadata = (
+                file_path.stat().st_size,
+                file_path.stat().st_mtime_ns,
+            )
+            self.assertEqual(
+                pipeline_main.snapshot_file_metadata(directory),
+                {file_path: expected_metadata},
+            )
+
+
 class TestPipelineCleanerOverwrite(TestCase):
+    def test_data_directory_aliases_use_shared_directory_maps(self):
+        self.assertEqual(
+            pipeline_main.RAW_WEATHER_DAILY,
+            pipeline_main.WEATHER_DAILY_DIRS["raw"],
+        )
+        self.assertEqual(
+            pipeline_main.STAGING_WEATHER_HOURLY,
+            pipeline_main.WEATHER_HOURLY_DIRS["staging"],
+        )
+        self.assertEqual(
+            pipeline_main.PROCESSED_TRANSIT,
+            pipeline_main.TRANSIT_DIRS["processed"],
+        )
+
     def test_existing_monthly_outputs_do_not_skip_cleaners(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
@@ -151,7 +190,7 @@ class TestPassupDownloadFlow(TestCase):
 
         self.assertEqual(
             ask_choice.call_args_list[0].args[1],
-            {"w": "weather", "t": "transit", "p": "passup", "b": "both"},
+            pipeline_main.DOWNLOAD_DATASET_CHOICES,
         )
         self.assertEqual(run_passup.call_args.args[0], 2023)
         self.assertEqual(run_passup.call_args.kwargs, {"month": 7})
