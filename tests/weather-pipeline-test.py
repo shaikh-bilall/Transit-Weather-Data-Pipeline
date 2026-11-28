@@ -50,6 +50,7 @@ class TestWeatherPipeline(TestCase):
             mock.patch.object(
                 weather_pipeline, "find_source_file", side_effect=find_source
             ),
+            mock.patch.object(weather_pipeline, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
         ):
             result = weather_pipeline.main(["2023"])
@@ -131,12 +132,39 @@ class TestWeatherPipeline(TestCase):
             mock.patch.object(
                 weather_pipeline, "find_source_file", side_effect=find_source
             ),
+            mock.patch.object(weather_pipeline, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
         ):
             result = weather_pipeline.main(["2023"])
 
         self.assertEqual(result, 1)
-        self.assertEqual(run.call_count, 28)
+        self.assertEqual(run.call_count, 23)
+
+    def test_main_skips_mergers_when_cleaners_did_not_create_staged_files(self):
+        def find_source(directory, pattern):
+            return Path(directory) / pattern.replace("*", "MB_502S001")
+
+        with (
+            mock.patch.object(
+                weather_pipeline.subprocess,
+                "run",
+                return_value=mock.Mock(returncode=0),
+            ) as run,
+            mock.patch.object(
+                weather_pipeline, "find_source_file", side_effect=find_source
+            ),
+            mock.patch.object(weather_pipeline.Path, "is_file", return_value=False),
+            redirect_stdout(io.StringIO()),
+        ):
+            result = weather_pipeline.main(["2023"])
+
+        merger_calls = [
+            call
+            for call in run.call_args_list
+            if Path(call.args[0][1]).name == "hourly-daily-weather-merger.py"
+        ]
+        self.assertEqual(result, 1)
+        self.assertEqual(merger_calls, [])
 
 
 if __name__ == "__main__":

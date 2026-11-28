@@ -30,9 +30,8 @@ PASSUP_DIRS = {
 
 NEIGHBORHOOD_DIRS = {
     "raw": DATA_DIR / "raw" / "neighborhood",
-    "staging": DATA_DIR / "staging" / "neighborhood",
-    "processed": DATA_DIR / "processed" / "neighborhood",
 }
+NEIGHBORHOOD_FILENAME = "Neighborhoods.csv"
 
 MONTH_ABBR = {
     1: "Jan",
@@ -153,6 +152,21 @@ def snapshot_file_metadata(directory: Path) -> dict[Path, tuple[int, int]]:
         for path in directory.rglob("*")
         if path.is_file()
     }
+
+
+def require_file(path: Path, label: str) -> bool:
+    """Report whether a required file and its parent directory exist."""
+    path = Path(path)
+    if not path.parent.is_dir():
+        print(
+            f"  Failed: {label}: required directory not found: {path.parent} "
+            f"(needed for {path.name})"
+        )
+        return False
+    if not path.is_file():
+        print(f"  Failed: {label}: required file not found: {path}")
+        return False
+    return True
 
 
 def build_weather_download_params(year, month, station_id, timeframe):

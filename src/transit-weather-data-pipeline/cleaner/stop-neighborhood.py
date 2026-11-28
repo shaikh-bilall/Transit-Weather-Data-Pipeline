@@ -9,13 +9,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from utils import (
     NEIGHBORHOOD_DIRS,
+    NEIGHBORHOOD_FILENAME,
     STOP_CSV_DTYPES,
     STOP_MATCH_RENAME_MAP,
     TRANSIT_DIRS,
 )  # noqa: E402
 
 BIG_CSV = TRANSIT_DIRS["processed"] / "clean-transit-file.csv"
-NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["raw"] / "Neighbourhood.csv"
+NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["raw"] / NEIGHBORHOOD_FILENAME
 OUTPUT_CSV = NEIGHBORHOOD_DIRS["staging"] / "Stops-by-Neighborhood.csv"
 CHUNK_SIZE = 500_000
 

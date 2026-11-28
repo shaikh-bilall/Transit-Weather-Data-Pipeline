@@ -12,6 +12,7 @@ sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import (
     NEIGHBORHOOD_DIRS,
+    NEIGHBORHOOD_FILENAME,
     PASSUP_DIRS,
     PASSUP_NEIGHBORHOOD_RENAME_MAP,
 )
@@ -30,7 +31,7 @@ def parse_args(args=None):
 
 
 INPUT_DIR = PASSUP_DIRS["staging"]
-NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["raw"] / "Neighbourhood.csv"
+NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["raw"] / NEIGHBORHOOD_FILENAME
 OUTPUT_DIR = PASSUP_DIRS["processed"]
 
 NAME_COL = "Name"

@@ -93,7 +93,7 @@ class TestCleanerCli(TestCase):
         self.assertEqual(
             passup_neighborhood_merger.NEIGHBORHOODS_CSV,
             passup_neighborhood_merger.NEIGHBORHOOD_DIRS["raw"]
-            / "Neighbourhood.csv",
+            / "Neighborhoods.csv",
         )
 
     def test_named_input_filenames_are_accepted(self):
@@ -170,7 +170,7 @@ class TestCleanerCli(TestCase):
             input_path = input_dir / "unusual-input.csv"
             output_path = output_dir / "unusual-input-by-Neighborhood.csv"
             input_path.touch()
-            neighborhoods_path = Path(tmpdir) / "Neighbourhood.csv"
+            neighborhoods_path = Path(tmpdir) / "Neighborhoods.csv"
             neighborhoods_path.touch()
             output_dir.mkdir()
             output_path.write_text("old output", encoding="utf-8")

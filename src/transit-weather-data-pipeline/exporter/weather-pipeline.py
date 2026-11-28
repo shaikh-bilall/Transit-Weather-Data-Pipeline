@@ -19,10 +19,20 @@ HOURLY_CLEANER = CLEANER_DIR / "hourly-weather-cleaner.py"
 WEATHER_MERGER = CLEANER_DIR / "hourly-daily-weather-merger.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import WEATHER_DAILY_DIRS, WEATHER_HOURLY_DIRS  # noqa: E402
+from utils import (
+    MONTH_ABBR,
+    MONTH_TO_SEASON,
+    WEATHER_DAILY_DIRS,
+    WEATHER_DIRS,
+    WEATHER_HOURLY_DIRS,
+    require_file,
+)  # noqa: E402
 
 RAW_DAILY_DIR = WEATHER_DAILY_DIRS["raw"]
 RAW_HOURLY_DIR = WEATHER_HOURLY_DIRS["raw"]
+STAGING_DAILY_DIR = WEATHER_DAILY_DIRS["staging"]
+STAGING_HOURLY_DIR = WEATHER_HOURLY_DIRS["staging"]
+PROCESSED_DIR = WEATHER_DIRS["processed"]
 
 
 def parse_args(args=None):
@@ -54,7 +64,11 @@ def get_academic_year_months(year):
 
 def find_source_file(directory, pattern):
     """Return the first source file matching a downloader's naming pattern."""
-    matches = sorted(path for path in Path(directory).glob(pattern) if path.is_file())
+    directory = Path(directory)
+    if not directory.is_dir():
+        print(f"  Failed: source directory not found: {directory}")
+        return None
+    matches = sorted(path for path in directory.glob(pattern) if path.is_file())
     return matches[0] if matches else None
 
 
@@ -81,21 +95,33 @@ def main(args=None):
 
     print(f"Weather pipeline: academic year {year}-{year + 1}")
 
+    daily_downloaded = {}
     for daily_year in (year, year + 1):
         label = f"Daily download ({daily_year})"
-        if run_script(DAILY_DOWNLOADER, ["--year", str(daily_year)], label) != 0:
+        daily_downloaded[daily_year] = (
+            run_script(DAILY_DOWNLOADER, ["--year", str(daily_year)], label) == 0
+        )
+        if not daily_downloaded[daily_year]:
             failures.append(label)
 
+    hourly_downloaded = {}
     for month_year, month in months:
         label = f"Hourly download ({month:02d}-{month_year})"
-        if run_script(
-            HOURLY_DOWNLOADER,
-            ["--year", str(month_year), "--month", str(month)],
-            label,
-        ) != 0:
+        hourly_downloaded[(month_year, month)] = (
+            run_script(
+                HOURLY_DOWNLOADER,
+                ["--year", str(month_year), "--month", str(month)],
+                label,
+            )
+            == 0
+        )
+        if not hourly_downloaded[(month_year, month)]:
             failures.append(label)
 
+    daily_cleaned = {}
     for daily_year in (year, year + 1):
+        if not daily_downloaded[daily_year]:
+            continue
         pattern = f"en_climate_daily_*_{daily_year}_P1D.csv"
         raw_file = find_source_file(RAW_DAILY_DIR, pattern)
         if raw_file is None:
@@ -103,28 +129,61 @@ def main(args=None):
             print(f"  Failed: no daily source file found for {daily_year}.")
             continue
         label = f"Daily clean ({daily_year})"
-        if (
-            run_script(DAILY_CLEANER, ["--input-filename", raw_file.name], label)
-            != 0
-        ):
+        if run_script(DAILY_CLEANER, ["--input-filename", raw_file.name], label) != 0:
             failures.append(label)
+            continue
 
+        for season in sorted(set(MONTH_TO_SEASON.values())):
+            output_path = STAGING_DAILY_DIR / f"Daily-Weather-{season}-{daily_year}.csv"
+            daily_cleaned[(daily_year, season)] = require_file(
+                output_path, "Daily cleaner output"
+            )
+            if not daily_cleaned[(daily_year, season)]:
+                failures.append(f"Daily clean output missing ({season}-{daily_year})")
+
+    hourly_cleaned = {}
     for month_year, month in months:
+        period = (month_year, month)
         pattern = f"en_climate_hourly_*_{month:02d}-{month_year}_P1H.csv"
-        raw_file = find_source_file(RAW_HOURLY_DIR, pattern)
-        if raw_file is None:
-            failures.append(f"Hourly source file missing ({month:02d}-{month_year})")
-            print(f"  Failed: no hourly source file found for {month:02d}-{month_year}.")
-        else:
-            label = f"Hourly clean ({month:02d}-{month_year})"
-            if (
-                run_script(HOURLY_CLEANER, ["--input-filename", raw_file.name], label)
-                != 0
-            ):
-                failures.append(label)
+        if hourly_downloaded[period]:
+            raw_file = find_source_file(RAW_HOURLY_DIR, pattern)
+            if raw_file is None:
+                failures.append(f"Hourly source file missing ({month:02d}-{month_year})")
+                print(
+                    f"  Failed: no hourly source file found for "
+                    f"{month:02d}-{month_year}."
+                )
+            else:
+                abbreviation = MONTH_ABBR[month]
+                output_path = (
+                    STAGING_HOURLY_DIR
+                    / f"Hourly-Weather-{abbreviation}-{month_year}.csv"
+                )
+                label = f"Hourly clean ({month:02d}-{month_year})"
+                if (
+                    run_script(
+                        HOURLY_CLEANER,
+                        ["--input-filename", raw_file.name],
+                        label,
+                    )
+                    != 0
+                ):
+                    failures.append(label)
+                else:
+                    hourly_cleaned[period] = require_file(
+                        output_path, "Hourly cleaner output"
+                    )
+                    if not hourly_cleaned[period]:
+                        failures.append(f"{label} output missing")
 
         season = "Fall" if month >= 9 else "Winter"
         daily_year = year if season == "Fall" else year + 1
+        if not hourly_cleaned.get(period, False):
+            continue
+        if not daily_cleaned.get((daily_year, season), False):
+            continue
+
+        abbreviation = MONTH_ABBR[month]
         label = f"Weather merge ({month:02d}-{month_year})"
         if run_script(
             WEATHER_MERGER,
@@ -137,6 +196,11 @@ def main(args=None):
             label,
         ) != 0:
             failures.append(label)
+            continue
+
+        output_path = PROCESSED_DIR / f"Hourly-Weather-{abbreviation}-{month_year}-With-Snow.csv"
+        if not require_file(output_path, "Weather merger output"):
+            failures.append(f"{label} output missing")
 
     if failures:
         print(f"\nWeather pipeline failed for {len(failures)} step(s):")

@@ -44,6 +44,7 @@ class TestTransitPipeline(TestCase):
                 "run",
                 return_value=mock.Mock(returncode=0),
             ) as run,
+            mock.patch.object(transit_pipeline, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
         ):
             result = transit_pipeline.main(["2023"])
@@ -89,7 +90,7 @@ class TestTransitPipeline(TestCase):
             all(call.kwargs["cwd"] == _project_root for call in run.call_args_list)
         )
 
-    def test_main_reports_failures_but_runs_both_steps_for_each_month(self):
+    def test_main_skips_cleaner_after_failed_download_and_continues(self):
         with (
             mock.patch.object(
                 transit_pipeline.subprocess,
@@ -97,16 +98,41 @@ class TestTransitPipeline(TestCase):
                 side_effect=[mock.Mock(returncode=1)]
                 + [mock.Mock(returncode=0) for _ in range(15)],
             ) as run,
+            mock.patch.object(transit_pipeline, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
         ):
             result = transit_pipeline.main(["2023"])
 
         self.assertEqual(result, 1)
-        self.assertEqual(run.call_count, 16)
+        self.assertEqual(run.call_count, 15)
         self.assertEqual(
             Path(run.call_args_list[1].args[0][1]).name,
-            "transit-cleaner.py",
+            "monthly-transit-download.py",
         )
+
+    def test_main_skips_cleaner_when_downloader_did_not_create_input_file(self):
+        with (
+            mock.patch.object(
+                transit_pipeline.subprocess,
+                "run",
+                return_value=mock.Mock(returncode=0),
+            ) as run,
+            mock.patch.object(
+                transit_pipeline, "STAGING_DIR", Path("missing-transit-staging")
+            ),
+            mock.patch.object(transit_pipeline.Path, "is_file", return_value=False),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            result = transit_pipeline.main(["2023"])
+
+        cleaner_calls = [
+            call
+            for call in run.call_args_list
+            if Path(call.args[0][1]).name == "transit-cleaner.py"
+        ]
+        self.assertEqual(result, 1)
+        self.assertEqual(cleaner_calls, [])
+        self.assertIn("required directory not found", output.getvalue())
 
 
 if __name__ == "__main__":
