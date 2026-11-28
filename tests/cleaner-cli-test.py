@@ -92,7 +92,7 @@ class TestCleanerCli(TestCase):
 
         self.assertEqual(
             passup_neighborhood_merger.NEIGHBORHOODS_CSV,
-            passup_neighborhood_merger.NEIGHBORHOOD_DIRS["raw"]
+            passup_neighborhood_merger.NEIGHBORHOOD_DIRS["processed"]
             / "Neighborhoods.csv",
         )
 

@@ -169,48 +169,123 @@ class TestPassupAcademicPipeline(TestCase):
         )
 
 
-class TestPassupDownloadFlow(TestCase):
-    def test_passup_is_available_in_monthly_dataset_menu(self):
+class TestYearRangeFlows(TestCase):
+    def test_parse_year_range_returns_inclusive_endpoints(self):
+        self.assertEqual(pipeline_main.parse_year_range("2022-2024"), (2022, 2024))
+
+    def test_parse_year_range_rejects_bad_or_reversed_ranges(self):
+        for value in ("2022", "22-2024", "2022/2024", "2024-2022"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                pipeline_main.parse_year_range(value)
+
+    def test_ask_year_range_retries_invalid_input(self):
         with (
             mock.patch.object(
-                pipeline_main,
-                "ask_choice",
-                side_effect=["passup", "month"],
-            ) as ask_choice,
-            mock.patch.object(
-                pipeline_main,
-                "ask_monthly_period",
-                return_value=(2023, 7, "passup"),
+                pipeline_main, "ask", side_effect=["2022 to 2024", "2022-2024"]
             ),
-            mock.patch.object(pipeline_main, "snapshot_files", return_value={}),
-            mock.patch.object(pipeline_main, "run_passup") as run_passup,
-            mock.patch.object(pipeline_main, "print_summary"),
+            redirect_stdout(io.StringIO()),
         ):
-            pipeline_main.download_flow()
+            self.assertEqual(pipeline_main.ask_year_range(), (2022, 2024))
+
+    def test_exporters_run_in_order_for_each_year(self):
+        with mock.patch.object(pipeline_main, "run_script", return_value=True) as run_script:
+            pipeline_main.run_exporters(2022, 2024)
 
         self.assertEqual(
-            ask_choice.call_args_list[0].args[1],
-            pipeline_main.DOWNLOAD_DATASET_CHOICES,
+            [(call.args[0].name, call.args[1]) for call in run_script.call_args_list],
+            [
+                ("static-csv-pipeline.py", []),
+                ("transit-pipeline.py", ["2022"]),
+                ("transit-pipeline.py", ["2023"]),
+                ("transit-pipeline.py", ["2024"]),
+                ("weather-pipeline.py", ["2022"]),
+                ("weather-pipeline.py", ["2023"]),
+                ("weather-pipeline.py", ["2024"]),
+                ("passup-pipeline.py", ["2022"]),
+                ("passup-pipeline.py", ["2023"]),
+                ("passup-pipeline.py", ["2024"]),
+            ],
         )
-        self.assertEqual(run_passup.call_args.args[0], 2023)
-        self.assertEqual(run_passup.call_args.kwargs, {"month": 7})
 
-    def test_passup_academic_year_requests_both_calendar_years(self):
+    def test_suite_continues_after_a_script_fails(self):
+        with mock.patch.object(
+            pipeline_main, "run_script", side_effect=[False, True, True]
+        ) as run_script, redirect_stdout(io.StringIO()):
+            result = pipeline_main.run_script_suite(
+                "Test",
+                [
+                    ("First", Path("first.py"), False),
+                    ("Second", Path("second.py"), True),
+                ],
+                2022,
+                2023,
+            )
+
+        self.assertFalse(result)
+        self.assertEqual(run_script.call_count, 3)
+
+    def test_validators_run_in_order_for_each_year(self):
+        with mock.patch.object(pipeline_main, "run_script", return_value=True) as run_script:
+            pipeline_main.run_validators(2022, 2024)
+
+        self.assertEqual(
+            [(call.args[0].name, call.args[1]) for call in run_script.call_args_list],
+            [
+                ("static-csv-validator.py", []),
+                ("transit-validator.py", ["2022"]),
+                ("transit-validator.py", ["2023"]),
+                ("transit-validator.py", ["2024"]),
+                ("weather-validator.py", ["2022"]),
+                ("weather-validator.py", ["2023"]),
+                ("weather-validator.py", ["2024"]),
+                ("passup-validator.py", ["2022"]),
+                ("passup-validator.py", ["2023"]),
+                ("passup-validator.py", ["2024"]),
+            ],
+        )
+
+    def test_download_flow_dispatches_the_entered_range(self):
         with (
-            mock.patch.object(
-                pipeline_main,
-                "ask_choice",
-                side_effect=["passup", "academic"],
-            ),
-            mock.patch.object(pipeline_main, "ask_year", return_value=2023),
-            mock.patch.object(pipeline_main, "snapshot_files", return_value={}),
-            mock.patch.object(pipeline_main, "run_passup") as run_passup,
-            mock.patch.object(pipeline_main, "print_summary"),
+            mock.patch.object(pipeline_main, "ask_year_range", return_value=(2022, 2024)),
+            mock.patch.object(pipeline_main, "run_exporters") as run_exporters,
         ):
             pipeline_main.download_flow()
 
-        self.assertEqual(run_passup.call_args.args[0], 2023)
-        self.assertEqual(run_passup.call_args.kwargs, {})
+        run_exporters.assert_called_once_with(2022, 2024)
+
+    def test_validation_flow_dispatches_the_entered_range(self):
+        with (
+            mock.patch.object(pipeline_main, "ask_year_range", return_value=(2022, 2024)),
+            mock.patch.object(pipeline_main, "run_validators") as run_validators,
+        ):
+            pipeline_main.validation_flow()
+
+        run_validators.assert_called_once_with(2022, 2024)
+
+    def test_main_dispatches_download_validation_and_help_choices(self):
+        output = io.StringIO()
+        with (
+            mock.patch.object(
+                pipeline_main,
+                "ask",
+                side_effect=["d", "v", "h", "q"],
+            ),
+            mock.patch.object(pipeline_main, "download_flow") as download_flow,
+            mock.patch.object(pipeline_main, "validation_flow") as validation_flow,
+            redirect_stdout(output),
+        ):
+            result = pipeline_main.main()
+
+        self.assertEqual(result, 0)
+        download_flow.assert_called_once_with()
+        validation_flow.assert_called_once_with()
+        self.assertIn("[d] Download data", output.getvalue())
+        self.assertIn("[v] Validate data", output.getvalue())
+        self.assertIn("[h] Help", output.getvalue())
+        self.assertIn("[q] Quit", output.getvalue())
+        self.assertIn("Download\n", output.getvalue())
+        self.assertIn("Validation\n", output.getvalue())
+        self.assertIn("Year range", output.getvalue())
 
     def test_runner_downloads_and_cleans_requested_year(self):
         with tempfile.TemporaryDirectory() as tmpdir:

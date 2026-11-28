@@ -13,11 +13,11 @@ DOWNLOAD_URL = "https://data.winnipeg.ca/api/v3/views/8k6x-xxsy/export.csv"
 FILENAME = "Neighborhoods.csv"
 
 
-def download_data(raw_dir=NEIGHBORHOOD_DIRS["raw"]):
-    """Download the neighborhood dataset into the raw neighborhood directory."""
-    raw_dir = Path(raw_dir)
-    destination = raw_dir / FILENAME
-    raw_dir.mkdir(parents=True, exist_ok=True)
+def download_data(processed_dir=NEIGHBORHOOD_DIRS["processed"]):
+    """Download the neighborhood dataset into the processed neighborhood directory."""
+    processed_dir = Path(processed_dir)
+    destination = processed_dir / FILENAME
+    processed_dir.mkdir(parents=True, exist_ok=True)
 
     if destination.exists():
         print(f"  Skipped: {destination.name} already exists.")

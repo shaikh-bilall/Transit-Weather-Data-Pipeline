@@ -35,7 +35,7 @@ PASSUP_DIRS = {
 }
 
 NEIGHBORHOOD_DIRS = {
-    "raw": DATA_DIR / "raw" / "neighborhood",
+    "processed": DATA_DIR / "processed" / "neighborhood",
 }
 NEIGHBORHOOD_FILENAME = "Neighborhoods.csv"
 
@@ -126,6 +126,31 @@ def require_file(path: Path, label: str) -> bool:
         print(f"  Failed: {label}: required file not found: {path}")
         return False
     return True
+
+
+def validate_csv_header(header, expected_columns, exact=False):
+    """Return schema errors for a CSV header and its expected columns."""
+    if header is None:
+        return ["CSV schema has no header row."]
+
+    errors = []
+    if any(not column.strip() for column in header):
+        errors.append("CSV schema contains an empty column name.")
+    if len(set(header)) != len(header):
+        errors.append("CSV schema contains duplicate column names.")
+
+    if exact:
+        if list(header) != list(expected_columns):
+            errors.append(
+                f"CSV schema does not match the expected header: "
+                f"{list(expected_columns)}."
+            )
+    else:
+        missing = [column for column in expected_columns if column not in header]
+        if missing:
+            errors.append(f"CSV schema is missing required columns: {missing}.")
+
+    return errors
 
 
 def build_weather_download_params(year, month, station_id, timeframe):

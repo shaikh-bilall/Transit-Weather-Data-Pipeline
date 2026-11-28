@@ -17,7 +17,7 @@ STOP_CSV_DTYPES = {"Stop Number": str}
 STOP_MATCH_RENAME_MAP = {"Name": "matches"}
 
 BIG_CSV = STOPS_DIRS["processed"] / "Stops.csv"
-NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["raw"] / NEIGHBORHOOD_FILENAME
+NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["processed"] / NEIGHBORHOOD_FILENAME
 OUTPUT_CSV = STOPS_DIRS["processed"] / "Stops-With-Neighborhoods.csv"
 CHUNK_SIZE = 500_000
 

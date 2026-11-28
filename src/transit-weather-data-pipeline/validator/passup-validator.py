@@ -9,9 +9,22 @@ from pathlib import Path
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import ACADEMIC_YEAR_MONTH_ABBR as MONTH_ABBR, PASSUP_DIRS
+from utils import (
+    ACADEMIC_YEAR_MONTH_ABBR as MONTH_ABBR,
+    PASSUP_DIRS,
+    validate_csv_header,
+)
 
 PASSUP_DIR = PASSUP_DIRS["processed"]
+REQUIRED_COLUMNS = (
+    "Pass-Up ID",
+    "Time",
+    "Route Number",
+    "Route Destination",
+    "Longitude",
+    "Latitude",
+    "neighborhood",
+)
 
 
 def parse_args(args=None):
@@ -34,17 +47,13 @@ def get_academic_year_months(year):
     ]
 
 
-def has_data_row(csv_file):
-    """Return whether a CSV has a nonblank row after its header."""
-    reader = csv.reader(csv_file)
-    header = next(reader, None)
-    if header is None:
-        return False
-    return any(any(value.strip() for value in row) for row in reader)
+def has_data_row(rows):
+    """Return whether a CSV has a nonblank data row."""
+    return any(any(value.strip() for value in row) for row in rows)
 
 
 def validate_passup_data(year, passup_dir=PASSUP_DIR):
-    """Return errors for missing or empty processed monthly Pass-up CSV files."""
+    """Return errors for missing, empty, or invalid monthly Pass-up CSV files."""
     passup_dir = Path(passup_dir)
     if not passup_dir.is_dir():
         return [f"Required Pass-up directory does not exist: {passup_dir}"]
@@ -61,7 +70,11 @@ def validate_passup_data(year, passup_dir=PASSUP_DIR):
 
         try:
             with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
-                if not has_data_row(csv_file):
+                reader = csv.reader(csv_file)
+                header = next(reader, None)
+                for schema_error in validate_csv_header(header, REQUIRED_COLUMNS):
+                    errors.append(f"Invalid schema in {filename}: {schema_error}")
+                if not has_data_row(reader):
                     errors.append(f"No data rows found in {filename}")
         except (OSError, UnicodeError, csv.Error) as error:
             errors.append(f"Could not read {filename}: {error}")

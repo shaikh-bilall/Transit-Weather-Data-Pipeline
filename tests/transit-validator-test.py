@@ -21,6 +21,13 @@ _spec = importlib.util.spec_from_loader(_loader.name, _loader)
 transit_validator = importlib.util.module_from_spec(_spec)
 _loader.exec_module(transit_validator)
 
+VALID_HEADERS = (
+    "Scheduled Date",
+    "Scheduled Time",
+    "Longitude",
+    "Latitude",
+)
+
 
 class TestTransitValidator(TestCase):
     def setUp(self):
@@ -37,8 +44,11 @@ class TestTransitValidator(TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
-    def write_month(self, year, month, contents="header,value\nrow,data\n"):
+    def write_month(self, year, month, contents=None):
         filename = f"Transit-{transit_validator.MONTH_NAMES[month]}-{year}.csv"
+        if contents is None:
+            contents = ",".join(VALID_HEADERS) + "\n"
+            contents += ",".join("value" for _ in VALID_HEADERS) + "\n"
         (self.transit_dir / filename).write_text(contents, encoding="utf-8")
 
     def write_academic_year(self):
@@ -77,15 +87,32 @@ class TestTransitValidator(TestCase):
 
     def test_header_only_file_is_rejected(self):
         self.write_academic_year()
-        self.write_month(2023, 9, "header,value\n")
+        self.write_month(2023, 9, ",".join(VALID_HEADERS) + "\n")
 
         errors = transit_validator.validate_transit_data(2023, self.transit_dir)
 
         self.assertTrue(any("Transit-September-2023.csv" in error for error in errors))
 
+    def test_invalid_schema_is_reported(self):
+        self.write_academic_year()
+        self.write_month(2023, 9, "Scheduled Date,Longitude\n2023-09-01,-97.1\n")
+
+        errors = transit_validator.validate_transit_data(2023, self.transit_dir)
+
+        self.assertTrue(
+            any(
+                "Transit-September-2023.csv" in error and "schema" in error.lower()
+                for error in errors
+            )
+        )
+
     def test_blank_rows_do_not_count_as_data(self):
         self.write_academic_year()
-        self.write_month(2023, 9, "header,value\n, \n")
+        self.write_month(
+            2023,
+            9,
+            ",".join(VALID_HEADERS) + "\n" + ",".join(" " for _ in VALID_HEADERS) + "\n",
+        )
 
         errors = transit_validator.validate_transit_data(2023, self.transit_dir)
 

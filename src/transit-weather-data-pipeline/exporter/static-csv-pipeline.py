@@ -15,7 +15,7 @@ sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import NEIGHBORHOOD_DIRS, NEIGHBORHOOD_FILENAME, STOPS_DIRS, require_file
 
-NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["raw"] / NEIGHBORHOOD_FILENAME
+NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["processed"] / NEIGHBORHOOD_FILENAME
 STOPS_CSV = STOPS_DIRS["processed"] / "Stops.csv"
 MERGED_STOPS_CSV = STOPS_DIRS["processed"] / "Stops-With-Neighborhoods.csv"
 

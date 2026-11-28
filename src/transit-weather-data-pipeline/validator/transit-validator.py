@@ -9,9 +9,15 @@ from pathlib import Path
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import MONTH_FULL as MONTH_NAMES, TRANSIT_DIRS
+from utils import MONTH_FULL as MONTH_NAMES, TRANSIT_DIRS, validate_csv_header
 
 TRANSIT_DIR = TRANSIT_DIRS["processed"]
+REQUIRED_COLUMNS = (
+    "Scheduled Date",
+    "Scheduled Time",
+    "Longitude",
+    "Latitude",
+)
 
 
 def parse_args(args=None):
@@ -34,17 +40,13 @@ def get_academic_year_months(year):
     ]
 
 
-def has_data_row(csv_file):
-    """Return whether a CSV has a nonblank row after its header."""
-    reader = csv.reader(csv_file)
-    header = next(reader, None)
-    if header is None:
-        return False
-    return any(any(value.strip() for value in row) for row in reader)
+def has_data_row(rows):
+    """Return whether a CSV has a nonblank data row."""
+    return any(any(value.strip() for value in row) for row in rows)
 
 
 def validate_transit_data(year, transit_dir=TRANSIT_DIR):
-    """Return validation errors for the eight processed monthly CSV files."""
+    """Return errors for missing, empty, or invalid monthly Transit CSV files."""
     transit_dir = Path(transit_dir)
     if not transit_dir.is_dir():
         return [f"Required Transit directory does not exist: {transit_dir}"]
@@ -59,7 +61,11 @@ def validate_transit_data(year, transit_dir=TRANSIT_DIR):
 
         try:
             with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
-                if not has_data_row(csv_file):
+                reader = csv.reader(csv_file)
+                header = next(reader, None)
+                for schema_error in validate_csv_header(header, REQUIRED_COLUMNS):
+                    errors.append(f"Invalid schema in {filename}: {schema_error}")
+                if not has_data_row(reader):
                     errors.append(f"No data rows found in {filename}")
         except (OSError, UnicodeError, csv.Error) as error:
             errors.append(f"Could not read {filename}: {error}")

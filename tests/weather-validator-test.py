@@ -21,6 +21,19 @@ _spec = importlib.util.spec_from_loader(_loader.name, _loader)
 weather_validator = importlib.util.module_from_spec(_spec)
 _loader.exec_module(weather_validator)
 
+VALID_HEADERS = (
+    "Station Longitude",
+    "Station Latitude",
+    "Station Name",
+    "Station Climate ID",
+    "Date",
+    "Time (LST)",
+    "Temperature (Celsius)",
+    "Precipitation (mm)",
+    "Wind Chill",
+    "Snow On Ground (cm)",
+)
+
 
 class TestWeatherValidator(TestCase):
     def setUp(self):
@@ -31,11 +44,14 @@ class TestWeatherValidator(TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
-    def write_month(self, year, month, contents="header,value\nrow,data\n"):
+    def write_month(self, year, month, contents=None):
         filename = (
             f"Hourly-Weather-{weather_validator.MONTH_ABBR[month]}-"
             f"{year}-With-Snow.csv"
         )
+        if contents is None:
+            contents = ",".join(VALID_HEADERS) + "\n"
+            contents += ",".join("value" for _ in VALID_HEADERS) + "\n"
         (self.weather_dir / filename).write_text(contents, encoding="utf-8")
 
     def write_academic_year(self):
@@ -82,7 +98,7 @@ class TestWeatherValidator(TestCase):
 
     def test_header_only_file_is_rejected(self):
         self.write_academic_year()
-        self.write_month(2023, 9, "header,value\n")
+        self.write_month(2023, 9, ",".join(VALID_HEADERS) + "\n")
 
         errors = weather_validator.validate_weather_data(2023, self.weather_dir)
 
@@ -90,9 +106,35 @@ class TestWeatherValidator(TestCase):
             any("Hourly-Weather-Sep-2023-With-Snow.csv" in error for error in errors)
         )
 
+    def test_invalid_schema_is_reported(self):
+        self.write_academic_year()
+        invalid_headers = list(VALID_HEADERS)
+        invalid_headers[0], invalid_headers[1] = invalid_headers[1], invalid_headers[0]
+        self.write_month(
+            2023,
+            9,
+            ",".join(invalid_headers) + "\n"
+            + ",".join("value" for _ in invalid_headers)
+            + "\n",
+        )
+
+        errors = weather_validator.validate_weather_data(2023, self.weather_dir)
+
+        self.assertTrue(
+            any(
+                "Hourly-Weather-Sep-2023-With-Snow.csv" in error
+                and "schema" in error.lower()
+                for error in errors
+            )
+        )
+
     def test_blank_rows_do_not_count_as_data(self):
         self.write_academic_year()
-        self.write_month(2023, 9, "header,value\n, \n")
+        self.write_month(
+            2023,
+            9,
+            ",".join(VALID_HEADERS) + "\n" + ",".join(" " for _ in VALID_HEADERS) + "\n",
+        )
 
         errors = weather_validator.validate_weather_data(2023, self.weather_dir)
 

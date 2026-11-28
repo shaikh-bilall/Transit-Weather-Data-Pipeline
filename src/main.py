@@ -5,9 +5,8 @@ Run from anywhere with:
 
     python src/main.py
 
-The CLI orchestrates the existing downloader and cleaner scripts. It does not
-modify them; it only decides which scripts to run and reports the resulting
-files.
+The CLI orchestrates the existing exporter and validator scripts. It does not
+modify them; it selects the scripts to run and reports their status.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ PACKAGE_DIR = SRC_DIR / "transit-weather-data-pipeline"
 DOWNLOADER_DIR = PACKAGE_DIR / "downloader"
 CLEANER_DIR = PACKAGE_DIR / "cleaner"
 EXPORTER_DIR = PACKAGE_DIR / "exporter"
+VALIDATOR_DIR = PACKAGE_DIR / "validator"
 
 sys.path.insert(0, str(PACKAGE_DIR))
 
@@ -69,38 +69,42 @@ WEATHER_MONTHS = {
 }
 
 HELP_TEXT = """
-What you can download
----------------------
-Weather (Environment Canada, Winnipeg station 27174)
-  Hourly observations plus daily snow-on-ground data, cleaned and merged.
-  Final file: data/processed/weather/Hourly-Weather-<Mon>-<Year>-With-Snow.csv
-  Weather output is produced for September-April only.
+Menu options
+------------
+[d] Download data for a year range.
+[v] Validate data for a year range.
+[h] Show this help.
+[q] Quit.
 
-Transit (Winnipeg Open Data)
-  Monthly on-time performance data, downloaded and cleaned.
-  Final file: data/processed/transit/Transit-<Month>-<Year>.csv
+Download
+--------
+Downloads the available data for the year range you enter.
 
-Passup (Winnipeg Open Data)
-  All-time transit pass-up data, cleaned and matched to neighborhoods monthly.
+Validation
+----------
+Checks the data for the year range you enter and reports any problems.
+
+Year range
+----------
+After choosing Download or Validate, enter a range as yyyy-yyyy. Each year is
+the starting year of an academic year (September through the following April),
+and both years in the range are included. For example, 2022-2024 covers the
+academic years starting in 2022, 2023, and 2024.
+
+Data covered
+------------
+Weather (Environment Canada, Winnipeg station 27174) includes hourly
+observations and daily snow-on-ground data for September-April.
+  Final files: data/processed/weather/Hourly-Weather-<Mon>-<Year>-With-Snow.csv
+
+Transit (Winnipeg Open Data) contains monthly on-time performance data.
+  Final files: data/processed/transit/Transit-<Month>-<Year>.csv
+
+Pass-up data contains transit pass-up information matched to neighborhoods.
   Final files: data/processed/passup/PassUp-<Mon>-<Year>-by-Neighborhood.csv
-  Academic-year runs process September-April and download the snapshot once.
 
-What the download option asks
------------------------------
-1. Dataset: [w]eather, [t]ransit, [p]assup, or [b]oth
-2. Period:  [m]onth or [a]cademic year (September-April)
-3. Year, plus month if you chose a single month.
-   For an academic year, enter the starting year:
-   2023 means September 2023 through April 2024.
-
-Where files go
---------------
-  data/raw/...       original downloads
-  data/staging/...   cleaned intermediate files
-  data/processed/... final cleaned files
-
-Cleaners replace existing outputs when source data is available. Downloaders
-skip files that already exist, and the summary shows final file locations.
+Files are organized under data/raw (downloaded source files), data/staging
+(intermediate files), and data/processed (final files).
 """
 
 
@@ -233,6 +237,34 @@ def ask(prompt: str) -> str:
     except (EOFError, KeyboardInterrupt):
         print()
         raise SystemExit(0)
+
+
+def parse_year_range(value: str) -> tuple[int, int]:
+    """Parse an inclusive range of academic-year starting years."""
+    value = value.strip()
+    if (
+        len(value) != 9
+        or value[4] != "-"
+        or not value[:4].isdigit()
+        or not value[5:].isdigit()
+    ):
+        raise ValueError("Enter a year range as yyyy-yyyy, for example 2022-2024.")
+
+    start_year, end_year = int(value[:4]), int(value[5:])
+    if start_year > end_year:
+        raise ValueError("The first year must not be later than the second year.")
+    return start_year, end_year
+
+
+def ask_year_range() -> tuple[int, int]:
+    """Prompt until the user enters a valid inclusive academic-year range."""
+    while True:
+        try:
+            return parse_year_range(
+                ask("Academic year range (e.g. 2022-2024): ")
+            )
+        except ValueError as error:
+            print(f"  Invalid year range: {error}")
 
 
 def ask_choice(prompt: str, choices: dict[str, str]) -> str:
@@ -681,93 +713,85 @@ def print_summary(
         print("All requested data is available at the paths above.")
 
 
+def run_script_suite(
+    operation: str,
+    scripts: list[tuple[str, Path, bool]],
+    start_year: int,
+    end_year: int,
+) -> bool:
+    """Run each year-independent or year-specific script in the given order."""
+    failures = []
+    print(f"\n{operation} for academic-year range {start_year}-{end_year}")
+
+    for label, script, year_specific in scripts:
+        years = range(start_year, end_year + 1) if year_specific else (None,)
+        for year in years:
+            arguments = [] if year is None else [str(year)]
+            run_label = label if year is None else f"{label} ({year})"
+            if not run_script(script, arguments, run_label):
+                failures.append(run_label)
+
+    if failures:
+        print(f"\n{operation} completed with {len(failures)} failure(s):")
+        for failure in failures:
+            print(f"  - {failure}")
+        return False
+
+    print(f"\n{operation} completed successfully.")
+    return True
+
+
+def run_exporters(start_year: int, end_year: int) -> bool:
+    """Run every exporter in static, transit, weather, and pass-up order."""
+    return run_script_suite(
+        "Download",
+        [
+            ("Static exporter", EXPORTER_DIR / "static-csv-pipeline.py", False),
+            ("Transit exporter", EXPORTER_DIR / "transit-pipeline.py", True),
+            ("Weather exporter", EXPORTER_DIR / "weather-pipeline.py", True),
+            ("Pass-up exporter", EXPORTER_DIR / "passup-pipeline.py", True),
+        ],
+        start_year,
+        end_year,
+    )
+
+
+def run_validators(start_year: int, end_year: int) -> bool:
+    """Run every validator in static, transit, weather, and pass-up order."""
+    return run_script_suite(
+        "Validation",
+        [
+            ("Static validator", VALIDATOR_DIR / "static-csv-validator.py", False),
+            ("Transit validator", VALIDATOR_DIR / "transit-validator.py", True),
+            ("Weather validator", VALIDATOR_DIR / "weather-validator.py", True),
+            ("Pass-up validator", VALIDATOR_DIR / "passup-validator.py", True),
+        ],
+        start_year,
+        end_year,
+    )
+
+
 def download_flow() -> None:
-    """Ask what to download, run the pipeline, and print a summary."""
-    dataset = ask_choice(
-        "Dataset [w]eather, [t]ransit, [p]assup, [b]oth: ",
-        DOWNLOAD_DATASET_CHOICES,
-    )
-    period = ask_choice(
-        "Period [m]onth, [a]cademic year: ",
-        DOWNLOAD_PERIOD_CHOICES,
-    )
+    """Prompt for a year range and run all exporters."""
+    start_year, end_year = ask_year_range()
+    run_exporters(start_year, end_year)
 
-    if period == "month":
-        year, month, dataset = ask_monthly_period(dataset)
-        before = snapshot_files()
-        reports: list[RunReport] = []
 
-        if dataset == "passup":
-            report = RunReport(title=f"Pass-up data for {year}")
-            run_passup(year, report, month=month)
-            reports.append(report)
-
-        if dataset in ("weather", "both"):
-            report = RunReport(
-                title=f"Weather data for {MONTH_FULL[month]} {year}"
-            )
-            run_weather_month(year, month, report)
-            reports.append(report)
-
-        if dataset in ("transit", "both"):
-            report = RunReport(
-                title=f"Transit data for {MONTH_FULL[month]} {year}"
-            )
-            run_transit_month(year, month, report)
-            reports.append(report)
-
-        print_summary(reports, before)
-        return
-
-    start_year = ask_year(
-        "Starting year (e.g. 2023 for Sep 2023 - Apr 2024): ",
-        1840,
-        date.today().year - 1,
-    )
-    before = snapshot_files()
-    reports = []
-
-    if dataset == "passup":
-        report = RunReport(
-            title=(
-                f"Pass-up data for academic year {start_year} "
-                f"({start_year}-{start_year + 1})"
-            )
-        )
-        run_passup(start_year, report)
-        reports.append(report)
-
-    if dataset in ("weather", "both"):
-        report = RunReport(
-            title=(
-                f"Weather data for academic year {start_year} "
-                f"(Sep {start_year} - Apr {start_year + 1})"
-            )
-        )
-        run_weather_academic(start_year, report)
-        reports.append(report)
-
-    if dataset in ("transit", "both"):
-        report = RunReport(
-            title=(
-                f"Transit data for academic year {start_year} "
-                f"(Sep {start_year} - Apr {start_year + 1})"
-            )
-        )
-        run_transit_academic(start_year, report)
-        reports.append(report)
-
-    print_summary(reports, before)
+def validation_flow() -> None:
+    """Prompt for a year range and run all validators."""
+    start_year, end_year = ask_year_range()
+    run_validators(start_year, end_year)
 
 
 def main() -> int:
-    """Run the interactive menu until the user quits."""
+    """Run the interactive download, validation, and help menu."""
     print("Transit & Weather Data Pipeline")
     print("=" * 32)
 
     try:
         while True:
             print("\n[d] Download data")
+            print("[v] Validate data")
             print("[h] Help")
             print("[q] Quit")
             choice = ask("> ").lower()
@@ -776,13 +800,15 @@ def main() -> int:
                 continue
             if choice == "d":
                 download_flow()
+            elif choice == "v":
+                validation_flow()
             elif choice == "h":
                 print(HELP_TEXT)
             elif choice in ("q", "quit", "exit"):
                 print("Goodbye.")
                 return 0
             else:
-                print(f"  Unknown option: {choice!r}. Enter d, h, or q.")
+                print(f"  Unknown option: {choice!r}. Enter d, v, h, or q.")
     except KeyboardInterrupt:
         print("\nInterrupted.")
         return 130
