@@ -5,9 +5,9 @@ from pathlib import Path
 from shapely import wkt
 from shapely.validation import make_valid
 
-NEIGHBORHOODS_CSV = r"C:\Users\bilal\OneDrive\Documents\G-Drive Off-Sync\3380-Project Datasets\Raw Dataset\Neighborhood\Neighbourhood.csv"
-POINTS_CSV = r"C:\Users\bilal\OneDrive\Documents\G-Drive Off-Sync\3380-Project Datasets\Raw Dataset\PassUp\Transit-PassUps-Cleaned.csv"
-OUTPUT_CSV = r"C:\Users\bilal\OneDrive\Documents\G-Drive Off-Sync\3380-Project Datasets\Raw Dataset\PassUp\PassUps-by-Neighborhood.csv"
+NEIGHBORHOODS_CSV = r"...\Neighbourhood.csv"
+POINTS_CSV = r"...\Transit-PassUps-Cleaned.csv"
+OUTPUT_CSV = r"...\PassUps-by-Neighborhood.csv"
 
 NAME_COL = "Name"
 GEOM_COL = "Location"
