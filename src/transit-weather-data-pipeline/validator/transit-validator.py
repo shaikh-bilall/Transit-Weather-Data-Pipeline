@@ -9,7 +9,7 @@ from pathlib import Path
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import MONTH_FULL as MONTH_NAMES, TRANSIT_DIRS  # noqa: E402
+from utils import MONTH_FULL as MONTH_NAMES, TRANSIT_DIRS
 
 TRANSIT_DIR = TRANSIT_DIRS["processed"]
 

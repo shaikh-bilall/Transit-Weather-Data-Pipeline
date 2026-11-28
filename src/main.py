@@ -27,20 +27,26 @@ EXPORTER_DIR = PACKAGE_DIR / "exporter"
 
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import (  # noqa: E402
-    DOWNLOAD_DATASET_CHOICES,
-    DOWNLOAD_PERIOD_CHOICES,
+from utils import (
     MONTH_ABBR,
-    MONTH_ALIASES,
     MONTH_FULL,
+    MONTH_NAMES,
     MONTH_TO_SEASON,
     PASSUP_DIRS,
     TRANSIT_DIRS,
     WEATHER_DIRS,
     WEATHER_DAILY_DIRS,
     WEATHER_HOURLY_DIRS,
-    snapshot_file_metadata,
 )
+
+DOWNLOAD_DATASET_CHOICES = {
+    "w": "weather",
+    "t": "transit",
+    "p": "passup",
+    "b": "both",
+}
+DOWNLOAD_PERIOD_CHOICES = {"m": "month", "a": "academic"}
+MONTH_ALIASES = {**MONTH_NAMES, "sept": 9}
 
 RAW_WEATHER_DAILY = WEATHER_DAILY_DIRS["raw"]
 RAW_WEATHER_HOURLY = WEATHER_HOURLY_DIRS["raw"]
@@ -156,9 +162,19 @@ def display_path(path: Path) -> str:
         return str(path)
 
 
+def snapshot_file_metadata(directory: Path) -> dict[Path, tuple[int, int]]:
+    if not directory.exists():
+        return {}
+    return {
+        path: (path.stat().st_size, path.stat().st_mtime_ns)
+        for path in directory.rglob("*")
+        if path.is_file()
+    }
+
+
 def snapshot_files() -> dict[Path, tuple[int, int]]:
     """Record size and modification time for every file under data/."""
-    return snapshot_file_metadata(DATA_DIR)
+    return snapshot_file_metadata(PROJECT_ROOT / "data")
 
 
 def file_status(path: Path, before: dict[Path, tuple[int, int]]) -> str:

@@ -7,12 +7,16 @@ import pandas as pd
 # Ensure the parent package is importable when running the script directly
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import (
-    DAILY_WEATHER_COLUMN_MAP,
-    MONTH_ABBR,
-    MONTH_TO_SEASON,
-    WEATHER_DAILY_DIRS,
-)
+from utils import MONTH_ABBR, MONTH_TO_SEASON, WEATHER_DAILY_DIRS
+
+
+DAILY_WEATHER_COLUMN_MAP = {
+    "Longitude (x)": "Station Longitude",
+    "Latitude (y)": "Station Latitude",
+    "Station Name": "Station Name",
+    "Climate ID": "Station Climate ID",
+    "Snow on Grnd (cm)": "Snow On Ground (cm)",
+}
 
 
 def parse_args(args=None):

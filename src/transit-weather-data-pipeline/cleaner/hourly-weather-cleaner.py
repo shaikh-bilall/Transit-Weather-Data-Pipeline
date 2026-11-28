@@ -7,7 +7,20 @@ import pandas as pd
 # Ensure the parent package is importable when running the script directly
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import HOURLY_WEATHER_COLUMN_MAP, MONTH_ABBR, WEATHER_HOURLY_DIRS
+from utils import MONTH_ABBR, WEATHER_HOURLY_DIRS
+
+
+# noinspection SpellCheckingInspection
+HOURLY_WEATHER_COLUMN_MAP = {
+    "Longitude (x)": "Station Longitude",
+    "Latitude (y)": "Station Latitude",
+    "Station Name": "Station Name",
+    "Climate ID": "Station Climate ID",
+    "Time (LST)": "Time (LST)",
+    "Temp (°C)": "Temperature (Celsius)",
+    "Precip. Amount (mm)": "Precipitation (mm)",
+    "Wind Chill": "Wind Chill",
+}
 
 
 def parse_args(args=None):

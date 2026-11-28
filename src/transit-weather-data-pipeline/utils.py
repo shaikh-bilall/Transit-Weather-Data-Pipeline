@@ -9,6 +9,12 @@ TRANSIT_DIRS = {
     "processed": DATA_DIR / "processed" / "transit",
 }
 
+STOPS_DIRS = {
+    "raw": DATA_DIR / "raw" / "stops",
+    "staging": DATA_DIR / "staging" / "stops",
+    "processed": DATA_DIR / "processed" / "stops",
+}
+
 WEATHER_DIRS = {
     "raw": DATA_DIR / "raw" / "weather",
     "staging": DATA_DIR / "staging" / "weather",
@@ -105,53 +111,6 @@ ACADEMIC_YEAR_MONTH_ABBR = {
     for month, abbreviation in MONTH_ABBR.items()
     if abbreviation in MONTH_TO_SEASON
 }
-
-MONTH_ALIASES = {**MONTH_NAMES, "sept": 9}
-
-DOWNLOAD_DATASET_CHOICES = {
-    "w": "weather",
-    "t": "transit",
-    "p": "passup",
-    "b": "both",
-}
-
-DOWNLOAD_PERIOD_CHOICES = {"m": "month", "a": "academic"}
-
-DAILY_WEATHER_COLUMN_MAP = {
-    "Longitude (x)": "Station Longitude",
-    "Latitude (y)": "Station Latitude",
-    "Station Name": "Station Name",
-    "Climate ID": "Station Climate ID",
-    "Snow on Grnd (cm)": "Snow On Ground (cm)",
-}
-
-# noinspection SpellCheckingInspection
-HOURLY_WEATHER_COLUMN_MAP = {
-    "Longitude (x)": "Station Longitude",
-    "Latitude (y)": "Station Latitude",
-    "Station Name": "Station Name",
-    "Climate ID": "Station Climate ID",
-    "Time (LST)": "Time (LST)",
-    "Temp (°C)": "Temperature (Celsius)",
-    "Precip. Amount (mm)": "Precipitation (mm)",
-    "Wind Chill": "Wind Chill",
-}
-
-WEATHER_MERGER_KEY_DTYPES = {"Date": str}
-
-PASSUP_NEIGHBORHOOD_RENAME_MAP = {"Name": "neighborhood"}
-STOP_CSV_DTYPES = {"Stop Number": str}
-STOP_MATCH_RENAME_MAP = {"Name": "matches"}
-
-
-def snapshot_file_metadata(directory: Path) -> dict[Path, tuple[int, int]]:
-    if not directory.exists():
-        return {}
-    return {
-        path: (path.stat().st_size, path.stat().st_mtime_ns)
-        for path in directory.rglob("*")
-        if path.is_file()
-    }
 
 
 def require_file(path: Path, label: str) -> bool:

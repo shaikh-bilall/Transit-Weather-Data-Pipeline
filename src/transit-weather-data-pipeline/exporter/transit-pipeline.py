@@ -13,7 +13,7 @@ MONTHLY_DOWNLOADER = PACKAGE_DIR / "downloader" / "monthly-transit-download.py"
 TRANSIT_CLEANER = PACKAGE_DIR / "cleaner" / "transit-cleaner.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import MONTH_FULL, TRANSIT_DIRS, require_file  # noqa: E402
+from utils import MONTH_FULL, TRANSIT_DIRS, require_file
 
 STAGING_DIR = TRANSIT_DIRS["staging"]
 PROCESSED_DIR = TRANSIT_DIRS["processed"]

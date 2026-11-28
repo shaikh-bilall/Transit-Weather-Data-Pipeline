@@ -21,7 +21,7 @@ from utils import (
     NEIGHBORHOOD_FILENAME,
     PASSUP_DIRS,
     require_file,
-)  # noqa: E402
+)
 
 RAW_DIR = PASSUP_DIRS["raw"]
 STAGING_DIR = PASSUP_DIRS["staging"]

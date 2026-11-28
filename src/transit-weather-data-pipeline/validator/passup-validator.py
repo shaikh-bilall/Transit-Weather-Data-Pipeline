@@ -9,7 +9,7 @@ from pathlib import Path
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import ACADEMIC_YEAR_MONTH_ABBR as MONTH_ABBR, PASSUP_DIRS  # noqa: E402
+from utils import ACADEMIC_YEAR_MONTH_ABBR as MONTH_ABBR, PASSUP_DIRS
 
 PASSUP_DIR = PASSUP_DIRS["processed"]
 

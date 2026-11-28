@@ -26,7 +26,7 @@ from utils import (
     WEATHER_DIRS,
     WEATHER_HOURLY_DIRS,
     require_file,
-)  # noqa: E402
+)
 
 RAW_DAILY_DIR = WEATHER_DAILY_DIRS["raw"]
 RAW_HOURLY_DIR = WEATHER_HOURLY_DIRS["raw"]

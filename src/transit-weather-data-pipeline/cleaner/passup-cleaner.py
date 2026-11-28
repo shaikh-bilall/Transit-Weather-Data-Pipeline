@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils import MONTH_ABBR, PASSUP_DIRS  # noqa: E402
+from utils import MONTH_ABBR, PASSUP_DIRS
 
 
 RAW_DIR = PASSUP_DIRS["raw"]

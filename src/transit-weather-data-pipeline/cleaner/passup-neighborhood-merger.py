@@ -14,8 +14,10 @@ from utils import (
     NEIGHBORHOOD_DIRS,
     NEIGHBORHOOD_FILENAME,
     PASSUP_DIRS,
-    PASSUP_NEIGHBORHOOD_RENAME_MAP,
 )
+
+
+PASSUP_NEIGHBORHOOD_RENAME_MAP = {"Name": "neighborhood"}
 
 
 def parse_args(args=None):

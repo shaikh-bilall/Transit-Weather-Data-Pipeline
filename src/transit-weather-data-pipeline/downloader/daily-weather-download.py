@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils import WEATHER_DAILY_DIRS, build_weather_download_params  # noqa: E402
+from utils import WEATHER_DAILY_DIRS, build_weather_download_params
 
 
 BASE_URL = "https://climate.weather.gc.ca/climate_data/bulk_data_e.html"

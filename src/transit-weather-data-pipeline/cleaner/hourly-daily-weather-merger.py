@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from utils import (
     MONTH_ABBR,
     MONTH_TO_SEASON,
-    WEATHER_MERGER_KEY_DTYPES,
     WEATHER_DIRS,
     WEATHER_DAILY_DIRS,
     WEATHER_HOURLY_DIRS,
@@ -59,6 +58,8 @@ def discover_hourly_files(year: str, season_months: list, month: int | None = No
 
 JOIN_KEY = "Date"
 SNOW_COLUMN = "Snow On Ground (cm)"
+WEATHER_MERGER_KEY_DTYPES = {"Date": str}
+
 
 def read_csv(path: Path) -> pd.DataFrame:
     df = pd.read_csv(
