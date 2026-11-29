@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 
@@ -148,6 +149,16 @@ ACADEMIC_YEAR_MONTH_ABBR = {
     for month, abbreviation in MONTH_ABBR.items()
     if abbreviation in MONTH_TO_SEASON
 }
+
+
+# School charter routes (S401, S443, ...) are not in the GTFS routes, so they
+# have no BusRoute row; the transit and pass-up cleaners drop their records.
+SCHOOL_ROUTE_PATTERN = re.compile(r"S\d+", re.IGNORECASE)
+
+
+def is_school_route(route_number):
+    """Whether a route number is a school charter route (S followed by digits)."""
+    return bool(SCHOOL_ROUTE_PATTERN.fullmatch(route_number.strip()))
 
 
 def require_file(path: Path, label: str) -> bool:

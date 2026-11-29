@@ -154,6 +154,30 @@ class TestCleanPassups(TestCase):
                 "valid,2023-01-01,00:01:00.000,15,Downtown,-97.132,49.807\n",
             )
 
+    def test_school_routes_are_excluded(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            input_path = root / "input.csv"
+            output_dir = root / "staging"
+            input_path.write_text(
+                "Pass-Up ID,Time,Route Number,Route Destination,Location\n"
+                'regular,2023-01-01T00:01:00.000,15,Downtown,"POINT (-97.132 49.807)"\n'
+                'school-upper,2023-01-02T00:01:00.000,S401,School Charter,"POINT (-97.133 49.808)"\n'
+                'school-lower,2023-01-03T00:01:00.000,s443,Island Lakes,"POINT (-97.134 49.809)"\n'
+                'other,2023-01-04T00:01:00.000,SP1,Special,"POINT (-97.135 49.810)"\n',
+                encoding="utf-8",
+            )
+
+            passup_cleaner.clean_passups(input_path, 2023, 1, output_dir)
+
+            self.assertEqual(
+                (output_dir / "PassUp-Jan-2023.csv").read_text(encoding="utf-8"),
+                "Pass-Up ID,Date,Time,Route Number,Route Destination,"
+                "Longitude,Latitude\n"
+                "regular,2023-01-01,00:01:00.000,15,Downtown,-97.132,49.807\n"
+                "other,2023-01-04,00:01:00.000,SP1,Special,-97.135,49.81\n",
+            )
+
     def test_location_is_replaced_with_longitude_and_latitude(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

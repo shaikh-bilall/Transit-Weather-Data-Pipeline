@@ -6,7 +6,13 @@ from pathlib import Path
 # Ensure the parent package is importable when running the script directly
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import MONTH_FULL, TRANSIT_DIRS, report_failure, report_success
+from utils import (
+    MONTH_FULL,
+    TRANSIT_DIRS,
+    is_school_route,
+    report_failure,
+    report_success,
+)
 
 
 def parse_args(args=None):
@@ -226,6 +232,7 @@ def main(args=None):
                     if (
                         not row[route_number_idx].strip()
                         or not row[route_destination_idx].strip()
+                        or is_school_route(row[route_number_idx])
                     ):
                         continue
 

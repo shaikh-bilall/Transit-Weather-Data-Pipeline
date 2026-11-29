@@ -77,6 +77,43 @@ class TestCleanerCli(TestCase):
                 "15,Downtown,2023-07-01,08:00,-97.1,49.8\n",
             )
 
+    def test_transit_cleaner_drops_school_charter_routes(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            input_dir = root / "staging"
+            output_dir = root / "processed"
+            input_dir.mkdir()
+            input_file = input_dir / "on_time_performance_2023_09.csv"
+            input_file.write_text(
+                "Route Number,Route Destination,Scheduled Time,Location\n"
+                '15,Downtown,2023-09-01 08:00,"POINT (-97.1 49.8)"\n'
+                'S401,School Charter,2023-09-01 08:01,"POINT (-97.1 49.8)"\n'
+                's443,Island Lakes,2023-09-01 08:02,"POINT (-97.1 49.8)"\n'
+                'SPECIAL,Downtown,2023-09-01 08:03,"POINT (-97.1 49.8)"\n',
+                encoding="utf-8",
+            )
+
+            with (
+                mock.patch.object(transit_cleaner, "INPUT_DIR", input_dir),
+                mock.patch.object(transit_cleaner, "OUTPUT_DIR", output_dir),
+                redirect_stdout(io.StringIO()),
+            ):
+                transit_cleaner.main(["--input-filename", input_file.name])
+
+            self.assertEqual(
+                (output_dir / "Transit-September-2023.csv").read_text(encoding="utf-8"),
+                "Route Number,Route Destination,Scheduled Date,"
+                "Scheduled Time,Longitude,Latitude\n"
+                "15,Downtown,2023-09-01,08:00,-97.1,49.8\n"
+                "SPECIAL,Downtown,2023-09-01,08:03,-97.1,49.8\n",
+            )
+
+    def test_school_route_pattern(self):
+        for route in ("S401", "s443", " S1 "):
+            self.assertTrue(transit_cleaner.is_school_route(route))
+        for route in ("BLUE", "15", "SP1", "S", "211"):
+            self.assertFalse(transit_cleaner.is_school_route(route))
+
     def test_cleaner_directories_use_shared_directory_maps(self):
         cases = (
             (

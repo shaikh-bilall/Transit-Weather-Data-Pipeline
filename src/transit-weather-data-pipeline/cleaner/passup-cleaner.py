@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils import MONTH_ABBR, PASSUP_DIRS
+from utils import MONTH_ABBR, PASSUP_DIRS, is_school_route
 
 
 RAW_DIR = PASSUP_DIRS["raw"]
@@ -181,6 +181,7 @@ def clean_passups(input_path, year, month, output_dir):
                     not row[route_number_index].strip()
                     or not row[route_destination_index].strip()
                     or not row[location_index].strip()
+                    or is_school_route(row[route_number_index])
                 ):
                     continue
                 record_date = _record_date(row[time_index])
