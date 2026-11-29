@@ -1,7 +1,8 @@
 from pathlib import Path
 
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = PROJECT_ROOT / "data"
 
 TRANSIT_DIRS = {
     "raw": DATA_DIR / "raw" / "transit",
@@ -49,6 +50,31 @@ NEIGHBORHOOD_DIRS = {
     "processed": DATA_DIR / "processed" / "neighborhood",
 }
 NEIGHBORHOOD_FILENAME = "Neighborhoods.csv"
+
+# The data/db/ output: one CSV per database table (or monthly shards), shaped by
+# the database project's schema.sql. Staging holds per-month route/stop lists.
+DB_DIRS = {
+    "staging": DATA_DIR / "staging" / "db",
+    "processed": DATA_DIR / "db",
+}
+
+# The interface between this project and Transit-Weather-DB-Interface. The
+# database project's copy is the source of truth; it is read, never copied.
+DB_SCHEMA_SQL = (
+    PROJECT_ROOT.parent
+    / "Transit-Weather-DB-Interface"
+    / "src"
+    / "main"
+    / "resources"
+    / "schema.sql"
+)
+
+# Curated (RouteNumber, pass-up label) -> RouteDestination mappings, with a
+# justification for each. Reviewed by the user; committed with the code.
+PASSUP_ROUTE_MAPPING_CSV = (
+    PROJECT_ROOT / "src" / "transit-weather-data-pipeline" / "mappings"
+    / "passup-route-destinations.csv"
+)
 
 MONTH_ABBR = {
     1: "Jan",

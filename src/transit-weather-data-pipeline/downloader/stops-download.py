@@ -1,14 +1,23 @@
-"""Stage and process Winnipeg Transit's GTFS stops data."""
+"""Download and process Winnipeg Transit's GTFS stops data.
+
+Stops come from their own archive: the last GTFS package before the June 2025
+network overhaul (Primary Transit Network), so the stop numbers cover the
+pre-overhaul on-time data as fully as one feed can.
+"""
 
 import csv
-import shutil
 import sys
+import urllib.error
+import urllib.request
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import STATIC_DIRS, STOPS_DIRS, report_failure, report_success
+from utils import STOPS_DIRS, report_failure, report_success
 
+ARCHIVE_FILENAME = "2025-04-13.zip"
+DOWNLOAD_URL = f"https://wtlivewpg.com/Pages/gtfs/{ARCHIVE_FILENAME}"
 STOPS_FILENAME = "stops.txt"
 OUTPUT_FILENAME = "Stops.csv"
 STOP_COLUMNS_TO_DROP = {"stop_code", "stop_url"}
@@ -29,28 +38,55 @@ STOP_COLUMN_RENAME_MAP = {
 }
 
 
-def move_stops_to_staging(
-    static_dir=STATIC_DIRS["staging"], staging_dir=STOPS_DIRS["staging"]
-):
-    """Move the extracted stops.txt file into the stops staging directory."""
-    static_dir = Path(static_dir)
+def download_archive(raw_dir=STOPS_DIRS["raw"]):
+    """Download the pre-overhaul GTFS archive into the raw stops directory."""
+    raw_dir = Path(raw_dir)
+    destination = raw_dir / ARCHIVE_FILENAME
+    raw_dir.mkdir(parents=True, exist_ok=True)
+
+    if destination.exists():
+        return destination, "skipped"
+
+    partial = destination.with_name(destination.name + ".partial")
+    try:
+        urllib.request.urlretrieve(DOWNLOAD_URL, str(partial))
+        partial.replace(destination)
+    except urllib.error.HTTPError as error:
+        partial.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"HTTP {error.code} while downloading: {error.reason}"
+        ) from error
+    except urllib.error.URLError as error:
+        partial.unlink(missing_ok=True)
+        raise RuntimeError(f"Network failure: {error.reason}") from error
+
+    return destination, "downloaded"
+
+
+def extract_stops(zip_path, staging_dir=STOPS_DIRS["staging"]):
+    """Extract stops.txt from the archive into the stops staging directory."""
+    zip_path = Path(zip_path)
     staging_dir = Path(staging_dir)
+    staging_dir.mkdir(parents=True, exist_ok=True)
     destination = staging_dir / STOPS_FILENAME
 
-    source = None
-    if static_dir.is_dir():
-        source = next(
-            (path for path in static_dir.rglob(STOPS_FILENAME) if path.is_file()),
-            None,
-        )
-    if source is None:
-        if destination.is_file():
-            return destination, "skipped"
-        raise FileNotFoundError(f"No {STOPS_FILENAME} file found in {static_dir}.")
+    try:
+        with zipfile.ZipFile(zip_path, "r") as archive:
+            member = next(
+                (
+                    info
+                    for info in archive.infolist()
+                    if not info.is_dir() and Path(info.filename).name == STOPS_FILENAME
+                ),
+                None,
+            )
+            if member is None:
+                raise FileNotFoundError(f"No {STOPS_FILENAME} in {zip_path.name}.")
+            destination.write_bytes(archive.read(member))
+    except zipfile.BadZipFile as error:
+        raise ValueError(f"{zip_path.name} is not a valid ZIP file.") from error
 
-    staging_dir.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(source), str(destination))
-    return destination, "moved"
+    return destination, "extracted"
 
 
 def convert_stops_to_csv(stops_path, staging_dir=STOPS_DIRS["staging"]):
@@ -88,14 +124,20 @@ def convert_stops_to_csv(stops_path, staging_dir=STOPS_DIRS["staging"]):
 
 
 def main():
-    """Stage and convert Winnipeg Transit stops data."""
+    """Download, stage and convert Winnipeg Transit stops data."""
     try:
-        stops_path, move_status = move_stops_to_staging()
-        if move_status == "skipped":
-            message = f"{stops_path.name} is already available."
+        zip_path, download_status = download_archive()
+        if download_status == "skipped":
+            message = f"{zip_path.name} is already available."
         else:
-            message = f"{stops_path.name} was moved to staging successfully."
+            message = f"{zip_path.name} was downloaded successfully."
         report_success("Stops Downloader", message)
+
+        stops_path, _ = extract_stops(zip_path)
+        report_success(
+            "Stops Downloader",
+            f"{stops_path.name} was extracted from {zip_path.name} successfully.",
+        )
 
         csv_path, _ = convert_stops_to_csv(stops_path)
         report_success(

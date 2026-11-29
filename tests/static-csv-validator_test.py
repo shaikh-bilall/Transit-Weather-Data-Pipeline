@@ -23,7 +23,7 @@ _loader.exec_module(static_csv_validator)
 
 VALID_HEADERS = {
     "Stops.csv": ("Stop Number", "Stop Name", "Latitude", "Longitude"),
-    "Routes.csv": ("Route ID", "Route Short Name", "Route Type"),
+    "Routes.csv": ("Route ID", "Route Type"),
     "Neighborhoods.csv": ("Name", "Location"),
     "Stops-With-Neighborhoods.csv": (
         "Stop Number",
@@ -139,7 +139,7 @@ class TestStaticCsvValidator(TestCase):
     def test_invalid_schemas_are_reported(self):
         for directory, filename, contents in (
             (self.staging_stops_dir, "Stops.csv", "Stop Name,Latitude\nvalue,value\n"),
-            (self.routes_dir, "Routes.csv", "Route ID,Route Type\nR1,3\n"),
+            (self.routes_dir, "Routes.csv", "Route ID\nR1\n"),
             (
                 self.neighborhood_dir,
                 "Neighborhoods.csv",

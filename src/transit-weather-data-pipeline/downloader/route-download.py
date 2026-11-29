@@ -52,12 +52,12 @@ def move_routes_to_staging(
     return destination, "moved"
 
 
-def convert_routes_to_csv(routes_path, processed_dir=ROUTES_DIRS["processed"]):
-    """Convert staged routes.txt to Routes.csv with readable column names."""
+def convert_routes_to_csv(routes_path, staging_dir=ROUTES_DIRS["staging"]):
+    """Convert staged routes.txt to a staged Routes.csv."""
     routes_path = Path(routes_path)
-    processed_dir = Path(processed_dir)
-    processed_dir.mkdir(parents=True, exist_ok=True)
-    destination = processed_dir / OUTPUT_FILENAME
+    staging_dir = Path(staging_dir)
+    staging_dir.mkdir(parents=True, exist_ok=True)
+    destination = staging_dir / OUTPUT_FILENAME
 
     with routes_path.open("r", encoding="utf-8-sig", newline="") as source:
         reader = csv.DictReader(source)

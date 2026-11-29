@@ -57,8 +57,13 @@ Transit (Winnipeg Open Data) contains monthly on-time performance data.
 Pass-up data contains transit pass-up information matched to neighborhoods.
   Final files: data/processed/passup/PassUp-<Mon>-<Year>-by-Neighborhood.csv
 
+Database tables are written last, one CSV per table, shaped by the database
+project's schema.sql (Transit-Weather-DB-Interface/src/main/resources/).
+  Final files: data/db/<Table>.csv and monthly shards data/db/<Table>-YYYY-MM.csv
+
 Files are organized under data/raw (downloaded source files), data/staging
-(intermediate files), and data/processed (final files).
+(intermediate files), data/processed (final files), and data/db (database
+tables).
 ================================================================================
 """
 
@@ -151,7 +156,7 @@ def run_script_suite(
 
 
 def run_exporters(start_year: int, end_year: int) -> bool:
-    """Run every exporter in static, transit, weather, and pass-up order."""
+    """Run every exporter in static, transit, weather, pass-up, and database order."""
     return run_script_suite(
         "Download",
         [
@@ -159,6 +164,7 @@ def run_exporters(start_year: int, end_year: int) -> bool:
             ("Transit exporter", EXPORTER_DIR / "transit-pipeline.py", True),
             ("Weather exporter", EXPORTER_DIR / "weather-pipeline.py", True),
             ("Pass-up exporter", EXPORTER_DIR / "passup-pipeline.py", True),
+            ("Database CSV exporter", EXPORTER_DIR / "db-csv-pipeline.py", True),
         ],
         start_year,
         end_year,
@@ -166,7 +172,7 @@ def run_exporters(start_year: int, end_year: int) -> bool:
 
 
 def run_validators(start_year: int, end_year: int) -> bool:
-    """Run every validator in static, transit, weather, and pass-up order."""
+    """Run every validator in static, transit, weather, pass-up, and database order."""
     return run_script_suite(
         "Validation",
         [
@@ -174,6 +180,7 @@ def run_validators(start_year: int, end_year: int) -> bool:
             ("Transit validator", VALIDATOR_DIR / "transit-validator.py", True),
             ("Weather validator", VALIDATOR_DIR / "weather-validator.py", True),
             ("Pass-up validator", VALIDATOR_DIR / "passup-validator.py", True),
+            ("Database CSV validator", VALIDATOR_DIR / "db-csv-validator.py", True),
         ],
         start_year,
         end_year,

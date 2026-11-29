@@ -37,9 +37,45 @@ Choose an option from the menu:
 
 For downloads or validation, enter the requested year range in `yyyy-yyyy` format. Each year is the starting year of an academic year that runs from September through the following April. The range includes the first year and excludes the second year; for example, `2023-2024` selects only the academic year starting in 2023, and `2022-2024` selects the academic years starting in 2022 and 2023.
 
-## Data and external services
+## Data
 
 Data files are intentionally not included in the repository. Download the required data first using the menu's download option. Downloaded and processed files are written under `data/`, including `data/processed/`.
+
+## Database tables (`data/db/`)
+
+The last download step writes one CSV per database table under `data/db/`, for [Transit-Weather-DB-Interface](../Transit-Weather-DB-Interface) to load. The tables' shape is set by that project's `src/main/resources/schema.sql`, which is the interface between the two projects. This pipeline reads it (it must be checked out next to this project) and never keeps its own copy. If the schema changes, the writers stop with a message naming the table instead of writing the old shape.
+
+| File | Table | Source |
+|---|---|---|
+| `Neighborhood.csv` | Neighborhood | `processed/neighborhood/Neighborhoods.csv` |
+| `BusStop.csv` | BusStop | `processed/stops/Stops-With-Neighborhoods.csv` (archived GTFS feed) |
+| `BusRoute.csv`, `StoppedAt.csv` | BusRoute, StoppedAt | every month of transit written so far |
+| `TimeAndWeather-YYYY-MM.csv` | TimeAndWeather | `processed/weather/Hourly-Weather-<Mon>-<YYYY>-With-Snow.csv` |
+| `Performance-YYYY-MM.csv` | Performance | `processed/transit/Transit-<Month>-<YYYY>.csv` |
+| `PassUp-YYYY-MM.csv` | PassUp | `processed/passup/PassUp-<Mon>-<YYYY>-Route-Resolved.csv` |
+
+The contract:
+
+- Files are UTF-8 with no byte-order mark, comma-separated with RFC 4180 quoting, and `\n` line endings.
+- The header is the table's columns from `schema.sql`. `TimeAndWeather.Category` is left out because a database trigger sets it, and there is no `CategoryLookUp.csv` because the database owns that table.
+- An empty field is NULL. Dates are `YYYY-MM-DD`, times are 24-hour `HH:MM:SS`, and hourly time points are `HH:00:00`.
+- Academic years are added one at a time. Each year writes its own monthly shards and extends `BusRoute.csv` and `StoppedAt.csv` without removing earlier years' rows. Re-running a year is harmless.
+- Performance rows that repeat the whole primary key differ only in the source's Row ID, so one of them is written. Rows that differ only in Deviation are all kept.
+
+**Pass-up routes.** Pass-ups name destinations the way bus signs do ("To Downtown"), while BusRoute uses trip destinations ("Downtown"). `cleaner/passup-route-normalizer.py` resolves each label to one destination of the **same route number**. It tries an exact match after text normalization first, then whole-word containment, then the nearest stop the route serves. Whatever is left is looked up in the reviewed mapping [`mappings/passup-route-destinations.csv`](src/transit-weather-data-pipeline/mappings/passup-route-destinations.csv), where every entry needs a justification. A label is never replaced with an empty value. An unresolved label keeps its original text and is reported with its route and count, and validation fails until the mapping covers it. The resolved file keeps the original label, the rule used and the nearest stop, for traceability.
+
+**Validation.** `validator/db-csv-validator.py` checks every point of the contract for the requested academic years:
+
+- file names, shard placement and stray files
+- encoding and headers
+- types, formats, lengths and NULLs
+- primary keys and UNIQUE columns across shards
+- every foreign key against the other `data/db/` files
+- hourly time points, the PassUp route both-or-neither rule and coordinate ranges
+
+Problems are reported as file, line(s) and reason. Stage 3's total participation of routes and stops in StoppedAt can't be declared in SQL, so it's reported as a note rather than a failure.
+
+## External services
 
 Downloads depend on external providers, including Environment Canada, Winnipeg Open Data, Winnipeg Transit GTFS, and the hosted transit archive. Provider outages, unavailable data for a requested period, or changes to a provider's URL or response format can cause a download or processing step to fail, even when your internet connection works. Such provider errors are an expected limitation; check the requested period and try again later if a service is unavailable.
 

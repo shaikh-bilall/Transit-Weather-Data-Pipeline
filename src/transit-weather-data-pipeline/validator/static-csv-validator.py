@@ -33,7 +33,7 @@ CSV_SCHEMAS = {
         ("Stop Number", "Stop Name", "Latitude", "Longitude"),
         False,
     ),
-    "Routes.csv": (("Route ID", "Route Short Name", "Route Type"), False),
+    "Routes.csv": (("Route ID", "Route Type"), False),
     NEIGHBORHOOD_FILENAME: (("Name", "Location"), False),
     "Stops-With-Neighborhoods.csv": (
         (

@@ -18,19 +18,26 @@ _spec.loader.exec_module(route_download)
 
 
 class TestRoutesDownloader(TestCase):
+    def test_default_csv_directory_is_routes_staging(self):
+        self.assertEqual(
+            route_download.convert_routes_to_csv.__defaults__[0],
+            route_download.ROUTES_DIRS["staging"],
+        )
+
     def test_moves_routes_from_static_staging_and_converts_them(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             static_dir = root / "staging" / "static"
             staging_dir = root / "staging" / "routes"
-            processed_dir = root / "processed" / "routes"
             static_dir.mkdir(parents=True)
             (static_dir / "nested").mkdir()
             source_routes = static_dir / "nested" / "routes.txt"
             source_routes.write_text(
                 "route_id,agency_id,route_short_name,route_long_name,route_url,"
-                "route_type,custom_field\n"
-                "R1,A1,11,Main & First,https://example.com/route/R1,3,custom value\n",
+                "route_type,route_color,route_text_color,route_sort_order,"
+                "custom_field\n"
+                "R1,A1,11,Main & First,https://example.com/route/R1,3,"
+                "FF0000,FFFFFF,1,custom value\n",
                 encoding="utf-8",
             )
 
@@ -38,17 +45,18 @@ class TestRoutesDownloader(TestCase):
                 static_dir, staging_dir
             )
             csv_path, convert_status = route_download.convert_routes_to_csv(
-                routes_path, processed_dir
+                routes_path, staging_dir
             )
 
             self.assertEqual(routes_path, staging_dir / "routes.txt")
             self.assertTrue(routes_path.exists())
             self.assertFalse(source_routes.exists())
-            self.assertEqual(csv_path, processed_dir / "Routes.csv")
+            self.assertEqual(csv_path, staging_dir / "Routes.csv")
             self.assertEqual(
                 csv_path.read_text(encoding="utf-8"),
                 "Route ID,Agency ID,Route Short Name,Route Long Name,Route Type,"
-                "Custom Field\nR1,A1,11,Main & First,3,custom value\n",
+                "Route Color,Route Text Color,Route Sort Order,Custom Field\n"
+                "R1,A1,11,Main & First,3,FF0000,FFFFFF,1,custom value\n",
             )
             self.assertEqual(move_status, "moved")
             self.assertEqual(convert_status, "converted")

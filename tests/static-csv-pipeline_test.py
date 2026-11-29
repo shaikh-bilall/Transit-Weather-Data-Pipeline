@@ -46,6 +46,7 @@ class TestStaticCsvPipeline(TestCase):
             ],
             [sys.executable, str(package_dir / "downloader" / "stops-download.py")],
             [sys.executable, str(package_dir / "downloader" / "route-download.py")],
+            [sys.executable, str(package_dir / "cleaner" / "route-cleaner.py")],
             [
                 sys.executable,
                 str(package_dir / "cleaner" / "stop-neighborhood-merger.py"),
@@ -71,6 +72,7 @@ class TestStaticCsvPipeline(TestCase):
                     mock.Mock(returncode=0),
                     mock.Mock(returncode=1),
                     mock.Mock(returncode=0),
+                    mock.Mock(returncode=0),
                 ],
             ) as run,
             mock.patch.object(static_csv_pipeline, "require_file", return_value=True),
@@ -79,7 +81,7 @@ class TestStaticCsvPipeline(TestCase):
             result = static_csv_pipeline.main()
 
         self.assertEqual(result, 1)
-        self.assertEqual(run.call_count, 4)
+        self.assertEqual(run.call_count, 5)
 
 
 if __name__ == "__main__":

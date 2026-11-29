@@ -48,6 +48,8 @@ class TestYearRangeFlows(TestCase):
                 ("weather-pipeline.py", ["2023"]),
                 ("passup-pipeline.py", ["2022"]),
                 ("passup-pipeline.py", ["2023"]),
+                ("db-csv-pipeline.py", ["2022"]),
+                ("db-csv-pipeline.py", ["2023"]),
             ],
         )
 
@@ -64,6 +66,7 @@ class TestYearRangeFlows(TestCase):
                 ("transit-pipeline.py", ["2023"]),
                 ("weather-pipeline.py", ["2023"]),
                 ("passup-pipeline.py", ["2023"]),
+                ("db-csv-pipeline.py", ["2023"]),
             ],
         )
 
@@ -98,6 +101,8 @@ class TestYearRangeFlows(TestCase):
                 ("weather-validator.py", ["2023"]),
                 ("passup-validator.py", ["2022"]),
                 ("passup-validator.py", ["2023"]),
+                ("db-csv-validator.py", ["2022"]),
+                ("db-csv-validator.py", ["2023"]),
             ],
         )
 
@@ -114,6 +119,7 @@ class TestYearRangeFlows(TestCase):
                 ("transit-validator.py", ["2023"]),
                 ("weather-validator.py", ["2023"]),
                 ("passup-validator.py", ["2023"]),
+                ("db-csv-validator.py", ["2023"]),
             ],
         )
 
@@ -159,6 +165,15 @@ class TestYearRangeFlows(TestCase):
         self.assertIn("Download\n", output.getvalue())
         self.assertIn("Validation\n", output.getvalue())
         self.assertIn("Year range", output.getvalue())
+        self.assertIn("data/db/<Table>.csv", output.getvalue())
+
+    def test_every_listed_script_exists(self):
+        for script in (
+            pipeline_main.EXPORTER_DIR / "db-csv-pipeline.py",
+            pipeline_main.VALIDATOR_DIR / "db-csv-validator.py",
+        ):
+            with self.subTest(script=script.name):
+                self.assertTrue(script.is_file())
 
 if __name__ == "__main__":
     import unittest

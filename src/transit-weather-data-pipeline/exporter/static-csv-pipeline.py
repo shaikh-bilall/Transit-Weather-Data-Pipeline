@@ -12,6 +12,7 @@ NEIGHBORHOOD_DOWNLOADER = PACKAGE_DIR / "downloader" / "neighborhood-download.py
 STATIC_DATA_DOWNLOADER = PACKAGE_DIR / "downloader" / "download-static-data.py"
 STOPS_DOWNLOADER = PACKAGE_DIR / "downloader" / "stops-download.py"
 ROUTES_DOWNLOADER = PACKAGE_DIR / "downloader" / "route-download.py"
+ROUTE_CLEANER = PACKAGE_DIR / "cleaner" / "route-cleaner.py"
 STOP_NEIGHBORHOOD_MERGER = PACKAGE_DIR / "cleaner" / "stop-neighborhood-merger.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
@@ -27,6 +28,7 @@ from utils import (
 
 NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["processed"] / NEIGHBORHOOD_FILENAME
 STOPS_CSV = STOPS_DIRS["staging"] / "Stops.csv"
+STAGING_ROUTES_CSV = ROUTES_DIRS["staging"] / "Routes.csv"
 ROUTES_CSV = ROUTES_DIRS["processed"] / "Routes.csv"
 MERGED_STOPS_CSV = STOPS_DIRS["processed"] / "Stops-With-Neighborhoods.csv"
 
@@ -71,8 +73,14 @@ def main():
     has_routes = run_script(ROUTES_DOWNLOADER, [], routes_label) == 0
     if not has_routes:
         failures.append(routes_label)
-    elif not require_file(ROUTES_CSV, "Routes downloader output"):
+    elif not require_file(STAGING_ROUTES_CSV, "Routes downloader output"):
         failures.append("Routes dataset missing")
+    else:
+        cleaner_label = "Routes clean"
+        if run_script(ROUTE_CLEANER, [], cleaner_label) != 0:
+            failures.append(cleaner_label)
+        elif not require_file(ROUTES_CSV, "Routes cleaner output"):
+            failures.append("Routes dataset missing")
 
     if has_neighborhoods and has_stops:
         merge_label = "Stop-neighborhood merge"
