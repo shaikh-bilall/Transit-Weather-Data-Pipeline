@@ -12,7 +12,7 @@ PROJECT_ROOT = PACKAGE_DIR.parent.parent
 DOWNLOADER = PACKAGE_DIR / "downloader" / "passup-download.py"
 NEIGHBORHOOD_DOWNLOADER = PACKAGE_DIR / "downloader" / "neighborhood-download.py"
 CLEANER = PACKAGE_DIR / "cleaner" / "passup-cleaner.py"
-NEIGHBORHOOD_MERGER = PACKAGE_DIR / "cleaner" / "passup-neighborhood-merger.py"
+NEIGHBORHOOD_MERGER = PACKAGE_DIR / "merger" / "passup-neighborhood-merger.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import (

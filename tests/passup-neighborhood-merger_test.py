@@ -11,7 +11,7 @@ _merger_file = (
     Path(__file__).resolve().parent.parent
     / "src"
     / "transit-weather-data-pipeline"
-    / "cleaner"
+    / "merger"
     / "passup-neighborhood-merger.py"
 )
 _spec = importlib.util.spec_from_file_location("passup_neighborhood_merger", _merger_file)

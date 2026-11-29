@@ -9,7 +9,7 @@ from unittest import TestCase, mock
 
 from db_support import MONTHS, load_script, write_csv
 
-normalizer = load_script("cleaner/passup-route-normalizer.py")
+normalizer = load_script("merger/passup-route-normalizer.py")
 
 # Route 11 serves stop A (west) toward Polo Park, stop B (east) toward
 # St. Charles and "St. Charles via"; stop C is served by both directions.

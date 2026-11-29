@@ -62,7 +62,7 @@ class TestWeatherPipeline(TestCase):
         hourly_downloader = downloader_dir / "hourly-weather-download.py"
         daily_cleaner = cleaner_dir / "daily-weather-cleaner.py"
         hourly_cleaner = cleaner_dir / "hourly-weather-cleaner.py"
-        merger = cleaner_dir / "hourly-daily-weather-merger.py"
+        merger = package_dir / "merger" / "hourly-daily-weather-merger.py"
 
         expected = [
             [sys.executable, str(daily_downloader), "--year", "2023"],

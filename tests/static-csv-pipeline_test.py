@@ -49,7 +49,7 @@ class TestStaticCsvPipeline(TestCase):
             [sys.executable, str(package_dir / "cleaner" / "route-cleaner.py")],
             [
                 sys.executable,
-                str(package_dir / "cleaner" / "stop-neighborhood-merger.py"),
+                str(package_dir / "merger" / "stop-neighborhood-merger.py"),
             ],
         ]
         self.assertEqual(result, 0)

@@ -19,7 +19,7 @@ _neighborhood_file = (
     _project_root
     / "src"
     / "transit-weather-data-pipeline"
-    / "cleaner"
+    / "merger"
     / "stop-neighborhood-merger.py"
 )
 

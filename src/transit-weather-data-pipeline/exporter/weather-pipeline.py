@@ -12,11 +12,12 @@ PACKAGE_DIR = PIPELINE_DIR.parent
 PROJECT_ROOT = PACKAGE_DIR.parent.parent
 DOWNLOADER_DIR = PACKAGE_DIR / "downloader"
 CLEANER_DIR = PACKAGE_DIR / "cleaner"
+MERGER_DIR = PACKAGE_DIR / "merger"
 DAILY_DOWNLOADER = DOWNLOADER_DIR / "daily-weather-download.py"
 HOURLY_DOWNLOADER = DOWNLOADER_DIR / "hourly-weather-download.py"
 DAILY_CLEANER = CLEANER_DIR / "daily-weather-cleaner.py"
 HOURLY_CLEANER = CLEANER_DIR / "hourly-weather-cleaner.py"
-WEATHER_MERGER = CLEANER_DIR / "hourly-daily-weather-merger.py"
+WEATHER_MERGER = MERGER_DIR / "hourly-daily-weather-merger.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import (

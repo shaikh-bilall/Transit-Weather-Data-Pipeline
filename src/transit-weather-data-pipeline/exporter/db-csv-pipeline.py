@@ -18,12 +18,13 @@ from pathlib import Path
 PIPELINE_DIR = Path(__file__).resolve().parent
 PACKAGE_DIR = PIPELINE_DIR.parent
 PROJECT_ROOT = PACKAGE_DIR.parent.parent
-CLEANER_DIR = PACKAGE_DIR / "cleaner"
-STATIC_WRITER = CLEANER_DIR / "db-static-writer.py"
-WEATHER_WRITER = CLEANER_DIR / "db-weather-writer.py"
-TRANSIT_WRITER = CLEANER_DIR / "db-transit-writer.py"
-ROUTE_NORMALIZER = CLEANER_DIR / "passup-route-normalizer.py"
-PASSUP_WRITER = CLEANER_DIR / "db-passup-writer.py"
+MERGER_DIR = PACKAGE_DIR / "merger"
+WRITER_DIR = PACKAGE_DIR / "writer"
+STATIC_WRITER = WRITER_DIR / "db-static-writer.py"
+WEATHER_WRITER = WRITER_DIR / "db-weather-writer.py"
+TRANSIT_WRITER = WRITER_DIR / "db-transit-writer.py"
+ROUTE_NORMALIZER = MERGER_DIR / "passup-route-normalizer.py"
+PASSUP_WRITER = WRITER_DIR / "db-passup-writer.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import (

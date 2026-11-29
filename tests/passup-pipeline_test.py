@@ -58,7 +58,7 @@ class TestPassupPipeline(TestCase):
         )
         downloader = package_dir / "downloader" / "passup-download.py"
         cleaner = package_dir / "cleaner" / "passup-cleaner.py"
-        merger = package_dir / "cleaner" / "passup-neighborhood-merger.py"
+        merger = package_dir / "merger" / "passup-neighborhood-merger.py"
         expected = [
             [sys.executable, str(neighborhood_downloader)],
             [sys.executable, str(downloader), "--year", "2023"],

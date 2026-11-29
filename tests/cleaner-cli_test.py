@@ -15,11 +15,26 @@ _cleaner_dir = (
     / "transit-weather-data-pipeline"
     / "cleaner"
 )
+_merger_dir = (
+    Path(__file__).resolve().parent.parent
+    / "src"
+    / "transit-weather-data-pipeline"
+    / "merger"
+)
 
 
 def _load_cleaner(module_name, filename):
     spec = importlib.util.spec_from_file_location(
         module_name, _cleaner_dir / filename
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _load_merger(module_name, filename):
+    spec = importlib.util.spec_from_file_location(
+        module_name, _merger_dir / filename
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -33,10 +48,10 @@ daily_weather_cleaner = _load_cleaner(
 hourly_weather_cleaner = _load_cleaner(
     "hourly_weather_cleaner", "hourly-weather-cleaner.py"
 )
-weather_merger = _load_cleaner(
+weather_merger = _load_merger(
     "hourly_daily_weather_merger", "hourly-daily-weather-merger.py"
 )
-passup_neighborhood_merger = _load_cleaner(
+passup_neighborhood_merger = _load_merger(
     "passup_neighborhood_merger", "passup-neighborhood-merger.py"
 )
 

@@ -9,10 +9,10 @@ from unittest import TestCase, mock
 
 from db_support import SCHEMA_SQL, load_script, requires_schema, write_csv
 
-static_writer = load_script("cleaner/db-static-writer.py")
-weather_writer = load_script("cleaner/db-weather-writer.py")
-transit_writer = load_script("cleaner/db-transit-writer.py")
-passup_writer = load_script("cleaner/db-passup-writer.py")
+static_writer = load_script("writer/db-static-writer.py")
+weather_writer = load_script("writer/db-weather-writer.py")
+transit_writer = load_script("writer/db-transit-writer.py")
+passup_writer = load_script("writer/db-passup-writer.py")
 
 TRANSIT_HEADER = ["Row ID", "Stop Number", "Route Number", "Route Name", "Route Destination",
                   "Day Type", "Scheduled Date", "Scheduled Time", "Deviation", "Longitude", "Latitude"]

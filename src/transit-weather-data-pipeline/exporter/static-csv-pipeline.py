@@ -13,7 +13,7 @@ STATIC_DATA_DOWNLOADER = PACKAGE_DIR / "downloader" / "download-static-data.py"
 STOPS_DOWNLOADER = PACKAGE_DIR / "downloader" / "stops-download.py"
 ROUTES_DOWNLOADER = PACKAGE_DIR / "downloader" / "route-download.py"
 ROUTE_CLEANER = PACKAGE_DIR / "cleaner" / "route-cleaner.py"
-STOP_NEIGHBORHOOD_MERGER = PACKAGE_DIR / "cleaner" / "stop-neighborhood-merger.py"
+STOP_NEIGHBORHOOD_MERGER = PACKAGE_DIR / "merger" / "stop-neighborhood-merger.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import (
