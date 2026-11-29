@@ -6,7 +6,8 @@ only in Row ID are identical in Performance; the database project drops those
 duplicates when it loads them.
 
 BusRoute is the month's distinct (route, destination) pairs, named from
-data/processed/routes/Routes.csv (Route Long Name). StoppedAt is the month's
+data/processed/routes/Routes.csv: its Route Long Name, or its Route ID when the
+long name is empty (BLUE). StoppedAt is the month's
 distinct (route, destination, stop). Both are merged into data/db/, keeping the
 rows of every month already written, and the month's (route, destination, stop)
 list is kept in data/staging/db/Route-Stops-YYYY-MM.csv for route resolution.
@@ -115,7 +116,12 @@ def load_route_names(routes_csv):
         ]
         if missing:
             raise ValueError(f"{routes_csv.name} is missing columns: {missing}.")
-        return {row[ROUTE_ID_COLUMN]: row[ROUTE_LONG_NAME_COLUMN] for row in reader}
+        # A route without a long name (BLUE) is named by its Route ID, which in
+        # Winnipeg Transit's GTFS is the route's short name.
+        return {
+            row[ROUTE_ID_COLUMN]: row[ROUTE_LONG_NAME_COLUMN].strip() or row[ROUTE_ID_COLUMN]
+            for row in reader
+        }
 
 
 def iter_performance(input_path, year, month, route_stops, stats):

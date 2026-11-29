@@ -158,10 +158,11 @@ class TestTransitWriter(WriterTestCase):
         self.assertEqual(stats["unnamed"], ["211"])
         self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1], ["211", "Downtown", ""])
 
-    def test_empty_long_name_is_reported(self):
+    def test_empty_long_name_falls_back_to_the_route_id(self):
         self.write_routes([["BLUE", "", "3"]])
         self.write_month(2023, 9, [["1", "10001", "BLUE", "Route BLUE", "Downtown", "Weekday", "2023-09-01", "07:00:00", "1", "0", "0"]])
-        self.assertEqual(self.write()["unnamed"], ["BLUE"])
+        self.assertEqual(self.write()["unnamed"], [])
+        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1], ["BLUE", "Downtown", "BLUE"])
 
     def test_missing_routes_csv_is_an_error(self):
         self.routes_csv.unlink()
