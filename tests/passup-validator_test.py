@@ -23,12 +23,13 @@ _loader.exec_module(passup_validator)
 
 VALID_HEADERS = (
     "Pass-Up ID",
+    "Date",
     "Time",
     "Route Number",
     "Route Destination",
     "Longitude",
     "Latitude",
-    "neighborhood",
+    "Neighborhood Name",
 )
 
 
@@ -106,6 +107,44 @@ class TestPassupValidator(TestCase):
     def test_invalid_schema_is_reported(self):
         self.write_academic_year()
         self.write_month(2023, 9, "Pass-Up ID,Time,Route Number\none,now,15\n")
+
+        errors = passup_validator.validate_passup_data(2023, self.passup_dir)
+
+        self.assertTrue(
+            any(
+                "PassUp-Sep-2023-by-Neighborhood.csv" in error
+                and "schema" in error.lower()
+                for error in errors
+            )
+        )
+
+    def test_old_neighborhood_header_is_rejected(self):
+        self.write_academic_year()
+        old_headers = VALID_HEADERS[:-1] + ("neighborhood",)
+        self.write_month(
+            2023,
+            9,
+            ",".join(old_headers) + "\n" + ",".join("value" for _ in old_headers) + "\n",
+        )
+
+        errors = passup_validator.validate_passup_data(2023, self.passup_dir)
+
+        self.assertTrue(
+            any(
+                "PassUp-Sep-2023-by-Neighborhood.csv" in error
+                and "schema" in error.lower()
+                for error in errors
+            )
+        )
+
+    def test_combined_timestamp_header_is_rejected(self):
+        self.write_academic_year()
+        old_headers = tuple(column for column in VALID_HEADERS if column != "Date")
+        self.write_month(
+            2023,
+            9,
+            ",".join(old_headers) + "\n" + ",".join("value" for _ in old_headers) + "\n",
+        )
 
         errors = passup_validator.validate_passup_data(2023, self.passup_dir)
 

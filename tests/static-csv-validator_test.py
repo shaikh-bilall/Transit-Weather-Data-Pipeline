@@ -23,6 +23,7 @@ _loader.exec_module(static_csv_validator)
 
 VALID_HEADERS = {
     "Stops.csv": ("Stop Number", "Stop Name", "Latitude", "Longitude"),
+    "Routes.csv": ("Route ID", "Route Short Name", "Route Type"),
     "Neighborhoods.csv": ("Name", "Location"),
     "Stops-With-Neighborhoods.csv": (
         "Stop Number",
@@ -39,8 +40,12 @@ class TestStaticCsvValidator(TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root_dir = Path(self.temp_dir.name)
         self.stops_dir = self.root_dir / "stops"
+        self.staging_stops_dir = self.root_dir / "staging-stops"
+        self.routes_dir = self.root_dir / "routes"
         self.neighborhood_dir = self.root_dir / "neighborhood"
         self.stops_dir.mkdir()
+        self.staging_stops_dir.mkdir()
+        self.routes_dir.mkdir()
         self.neighborhood_dir.mkdir()
 
     def tearDown(self):
@@ -52,7 +57,10 @@ class TestStaticCsvValidator(TestCase):
             contents = ",".join(columns) + "\n" + ",".join(
                 "value" for _ in columns
             ) + "\n"
-            (self.stops_dir / filename).write_text(contents, encoding="utf-8")
+            directory = (
+                self.staging_stops_dir if filename == "Stops.csv" else self.stops_dir
+            )
+            (directory / filename).write_text(contents, encoding="utf-8")
         columns = VALID_HEADERS["Neighborhoods.csv"]
         contents = ",".join(columns) + "\n" + ",".join(
             "value" for _ in columns
@@ -60,16 +68,32 @@ class TestStaticCsvValidator(TestCase):
         (self.neighborhood_dir / "Neighborhoods.csv").write_text(
             contents, encoding="utf-8"
         )
+        columns = VALID_HEADERS["Routes.csv"]
+        contents = ",".join(columns) + "\n" + ",".join(
+            "value" for _ in columns
+        ) + "\n"
+        (self.routes_dir / "Routes.csv").write_text(contents, encoding="utf-8")
 
     def validate(self):
         return static_csv_validator.validate_static_csv_data(
-            self.stops_dir, self.neighborhood_dir
+            self.stops_dir,
+            self.neighborhood_dir,
+            self.routes_dir,
+            self.staging_stops_dir,
         )
 
     def test_default_directories_are_processed_static_csv_directories(self):
         self.assertEqual(
             static_csv_validator.STOPS_DIR,
             static_csv_validator.STOPS_DIRS["processed"],
+        )
+        self.assertEqual(
+            static_csv_validator.STAGING_STOPS_DIR,
+            static_csv_validator.STOPS_DIRS["staging"],
+        )
+        self.assertEqual(
+            static_csv_validator.ROUTES_DIR,
+            static_csv_validator.ROUTES_DIRS["processed"],
         )
         self.assertEqual(
             static_csv_validator.NEIGHBORHOOD_DIR,
@@ -83,7 +107,8 @@ class TestStaticCsvValidator(TestCase):
 
     def test_missing_required_files_are_reported(self):
         for directory, filename in (
-            (self.stops_dir, "Stops.csv"),
+            (self.staging_stops_dir, "Stops.csv"),
+            (self.routes_dir, "Routes.csv"),
             (self.neighborhood_dir, "Neighborhoods.csv"),
             (self.stops_dir, "Stops-With-Neighborhoods.csv"),
         ):
@@ -98,7 +123,8 @@ class TestStaticCsvValidator(TestCase):
 
     def test_empty_required_files_are_reported(self):
         for directory, filename in (
-            (self.stops_dir, "Stops.csv"),
+            (self.staging_stops_dir, "Stops.csv"),
+            (self.routes_dir, "Routes.csv"),
             (self.neighborhood_dir, "Neighborhoods.csv"),
             (self.stops_dir, "Stops-With-Neighborhoods.csv"),
         ):
@@ -112,7 +138,8 @@ class TestStaticCsvValidator(TestCase):
 
     def test_invalid_schemas_are_reported(self):
         for directory, filename, contents in (
-            (self.stops_dir, "Stops.csv", "Stop Name,Latitude\nvalue,value\n"),
+            (self.staging_stops_dir, "Stops.csv", "Stop Name,Latitude\nvalue,value\n"),
+            (self.routes_dir, "Routes.csv", "Route ID,Route Type\nR1,3\n"),
             (
                 self.neighborhood_dir,
                 "Neighborhoods.csv",
@@ -138,7 +165,8 @@ class TestStaticCsvValidator(TestCase):
 
     def test_header_only_required_files_are_reported(self):
         for directory, filename in (
-            (self.stops_dir, "Stops.csv"),
+            (self.staging_stops_dir, "Stops.csv"),
+            (self.routes_dir, "Routes.csv"),
             (self.neighborhood_dir, "Neighborhoods.csv"),
             (self.stops_dir, "Stops-With-Neighborhoods.csv"),
         ):

@@ -17,7 +17,7 @@ from utils import (
 
 STOP_CSV_DTYPES = {"Stop Number": str}
 
-BIG_CSV = STOPS_DIRS["processed"] / "Stops.csv"
+BIG_CSV = STOPS_DIRS["staging"] / "Stops.csv"
 NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["processed"] / NEIGHBORHOOD_FILENAME
 OUTPUT_CSV = STOPS_DIRS["processed"] / "Stops-With-Neighborhoods.csv"
 CHUNK_SIZE = 500_000

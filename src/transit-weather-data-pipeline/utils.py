@@ -15,6 +15,17 @@ STOPS_DIRS = {
     "processed": DATA_DIR / "processed" / "stops",
 }
 
+ROUTES_DIRS = {
+    "raw": DATA_DIR / "raw" / "routes",
+    "staging": DATA_DIR / "staging" / "routes",
+    "processed": DATA_DIR / "processed" / "routes",
+}
+
+STATIC_DIRS = {
+    "raw": DATA_DIR / "raw" / "static",
+    "staging": DATA_DIR / "staging" / "static",
+}
+
 WEATHER_DIRS = {
     "raw": DATA_DIR / "raw" / "weather",
     "staging": DATA_DIR / "staging" / "weather",

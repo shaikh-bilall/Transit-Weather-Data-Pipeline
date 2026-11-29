@@ -27,6 +27,8 @@ OUTPUT_DIR = TRANSIT_DIRS["processed"]
 # Names used to find the real header row.
 SCHEDULED_COL = "Scheduled Time"
 LOCATION_COL = "Location"
+ROUTE_NUMBER_COL = "Route Number"
+ROUTE_DESTINATION_COL = "Route Destination"
 
 
 def find_header_and_delimiter(f):
@@ -170,6 +172,8 @@ def main(args=None):
 
             scheduled_idx = header.index(SCHEDULED_COL)
             location_idx = header.index(LOCATION_COL)
+            route_number_idx = header.index(ROUTE_NUMBER_COL)
+            route_destination_idx = header.index(ROUTE_DESTINATION_COL)
 
             # Build the replacement header.
             # The original columns are removed and replaced in the same position.
@@ -218,6 +222,12 @@ def main(args=None):
                             f"Row {row_number} has {len(row)} columns; "
                             f"expected {len(header)}."
                         )
+
+                    if (
+                        not row[route_number_idx].strip()
+                        or not row[route_destination_idx].strip()
+                    ):
+                        continue
 
                     scheduled_date, scheduled_clock = split_scheduled_time(
                         row[scheduled_idx]

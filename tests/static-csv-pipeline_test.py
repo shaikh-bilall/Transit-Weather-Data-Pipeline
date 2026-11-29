@@ -22,7 +22,7 @@ _spec.loader.exec_module(static_csv_pipeline)
 
 
 class TestStaticCsvPipeline(TestCase):
-    def test_main_downloads_both_datasets_then_merges(self):
+    def test_main_downloads_static_datasets_then_merges(self):
         with (
             mock.patch.object(
                 static_csv_pipeline.subprocess,
@@ -38,9 +38,14 @@ class TestStaticCsvPipeline(TestCase):
         expected = [
             [
                 sys.executable,
+                str(package_dir / "downloader" / "download-static-data.py"),
+            ],
+            [
+                sys.executable,
                 str(package_dir / "downloader" / "neighborhood-download.py"),
             ],
             [sys.executable, str(package_dir / "downloader" / "stops-download.py")],
+            [sys.executable, str(package_dir / "downloader" / "route-download.py")],
             [
                 sys.executable,
                 str(package_dir / "cleaner" / "stop-neighborhood-merger.py"),
@@ -48,6 +53,10 @@ class TestStaticCsvPipeline(TestCase):
         ]
         self.assertEqual(result, 0)
         self.assertEqual([call.args[0] for call in run.call_args_list], expected)
+        self.assertEqual(
+            static_csv_pipeline.STOPS_CSV,
+            static_csv_pipeline.STOPS_DIRS["staging"] / "Stops.csv",
+        )
         self.assertTrue(
             all(call.kwargs["cwd"] == _project_root for call in run.call_args_list)
         )
@@ -57,7 +66,12 @@ class TestStaticCsvPipeline(TestCase):
             mock.patch.object(
                 static_csv_pipeline.subprocess,
                 "run",
-                side_effect=[mock.Mock(returncode=0), mock.Mock(returncode=1)],
+                side_effect=[
+                    mock.Mock(returncode=0),
+                    mock.Mock(returncode=0),
+                    mock.Mock(returncode=1),
+                    mock.Mock(returncode=0),
+                ],
             ) as run,
             mock.patch.object(static_csv_pipeline, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
@@ -65,7 +79,7 @@ class TestStaticCsvPipeline(TestCase):
             result = static_csv_pipeline.main()
 
         self.assertEqual(result, 1)
-        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_count, 4)
 
 
 if __name__ == "__main__":

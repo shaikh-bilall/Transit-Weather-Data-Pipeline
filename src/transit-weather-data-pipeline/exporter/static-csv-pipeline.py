@@ -9,13 +9,16 @@ PIPELINE_DIR = Path(__file__).resolve().parent
 PACKAGE_DIR = PIPELINE_DIR.parent
 PROJECT_ROOT = PACKAGE_DIR.parent.parent
 NEIGHBORHOOD_DOWNLOADER = PACKAGE_DIR / "downloader" / "neighborhood-download.py"
+STATIC_DATA_DOWNLOADER = PACKAGE_DIR / "downloader" / "download-static-data.py"
 STOPS_DOWNLOADER = PACKAGE_DIR / "downloader" / "stops-download.py"
+ROUTES_DOWNLOADER = PACKAGE_DIR / "downloader" / "route-download.py"
 STOP_NEIGHBORHOOD_MERGER = PACKAGE_DIR / "cleaner" / "stop-neighborhood-merger.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import (
     NEIGHBORHOOD_DIRS,
     NEIGHBORHOOD_FILENAME,
+    ROUTES_DIRS,
     STOPS_DIRS,
     require_file,
     report_failure,
@@ -23,7 +26,8 @@ from utils import (
 )
 
 NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["processed"] / NEIGHBORHOOD_FILENAME
-STOPS_CSV = STOPS_DIRS["processed"] / "Stops.csv"
+STOPS_CSV = STOPS_DIRS["staging"] / "Stops.csv"
+ROUTES_CSV = ROUTES_DIRS["processed"] / "Routes.csv"
 MERGED_STOPS_CSV = STOPS_DIRS["processed"] / "Stops-With-Neighborhoods.csv"
 
 
@@ -40,6 +44,10 @@ def run_script(script, arguments, label):
 def main():
     """Download the static datasets and create the stop-neighborhood lookup."""
     failures = []
+
+    static_data_label = "Static data download"
+    if run_script(STATIC_DATA_DOWNLOADER, [], static_data_label) != 0:
+        failures.append(static_data_label)
 
     neighborhood_label = "Neighborhood download"
     has_neighborhoods = run_script(
@@ -58,6 +66,13 @@ def main():
     elif not require_file(STOPS_CSV, "Stops downloader output"):
         failures.append("Stops dataset missing")
         has_stops = False
+
+    routes_label = "Routes download"
+    has_routes = run_script(ROUTES_DOWNLOADER, [], routes_label) == 0
+    if not has_routes:
+        failures.append(routes_label)
+    elif not require_file(ROUTES_CSV, "Routes downloader output"):
+        failures.append("Routes dataset missing")
 
     if has_neighborhoods and has_stops:
         merge_label = "Stop-neighborhood merge"

@@ -42,6 +42,41 @@ passup_neighborhood_merger = _load_cleaner(
 
 
 class TestCleanerCli(TestCase):
+    def test_transit_cleaner_drops_rows_with_empty_route_fields(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            input_dir = root / "staging"
+            output_dir = root / "processed"
+            input_dir.mkdir()
+            input_file = input_dir / "on_time_performance_2023_07.csv"
+            input_file.write_text(
+                "Route Number,Route Destination,Scheduled Time,Location\n"
+                '15,Downtown,2023-07-01 08:00,"POINT (-97.1 49.8)"\n'
+                ',Downtown,2023-07-01 08:01,"POINT (-97.1 49.8)"\n'
+                '16,,2023-07-01 08:02,"POINT (-97.1 49.8)"\n'
+                '  ,Downtown,2023-07-01 08:03,"POINT (-97.1 49.8)"\n'
+                '17,   ,2023-07-01 08:04,"POINT (-97.1 49.8)"\n',
+                encoding="utf-8",
+            )
+
+            with (
+                mock.patch.object(transit_cleaner, "INPUT_DIR", input_dir),
+                mock.patch.object(transit_cleaner, "OUTPUT_DIR", output_dir),
+                redirect_stdout(io.StringIO()),
+            ):
+                transit_cleaner.main(
+                    ["--input-filename", input_file.name]
+                )
+
+            self.assertEqual(
+                (output_dir / "Transit-July-2023.csv").read_text(
+                    encoding="utf-8"
+                ),
+                "Route Number,Route Destination,Scheduled Date,"
+                "Scheduled Time,Longitude,Latitude\n"
+                "15,Downtown,2023-07-01,08:00,-97.1,49.8\n",
+            )
+
     def test_cleaner_directories_use_shared_directory_maps(self):
         cases = (
             (

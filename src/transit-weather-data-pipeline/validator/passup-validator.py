@@ -20,12 +20,13 @@ from utils import (
 PASSUP_DIR = PASSUP_DIRS["processed"]
 REQUIRED_COLUMNS = (
     "Pass-Up ID",
+    "Date",
     "Time",
     "Route Number",
     "Route Destination",
     "Longitude",
     "Latitude",
-    "neighborhood",
+    "Neighborhood Name",
 )
 
 

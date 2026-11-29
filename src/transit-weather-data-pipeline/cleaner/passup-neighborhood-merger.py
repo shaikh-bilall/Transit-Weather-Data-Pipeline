@@ -19,7 +19,7 @@ from utils import (
 )
 
 
-PASSUP_NEIGHBORHOOD_RENAME_MAP = {"Name": "neighborhood"}
+PASSUP_NEIGHBORHOOD_RENAME_MAP = {"Name": "Neighborhood Name"}
 
 
 def parse_args(args=None):

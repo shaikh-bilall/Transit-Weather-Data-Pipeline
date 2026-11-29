@@ -2,6 +2,8 @@
 
 This project helps you download and validate Winnipeg transit and weather data. It covers monthly transit on-time performance, hourly weather observations and daily snow-on-ground data, and transit pass-up information associated with neighborhoods. You can run the workflow for one or more academic years.
 
+**Transit data scope:** This project is intended only for Winnipeg Transit data from academic years up to and including 2024. It does not cover data from after Winnipeg Transit’s major overhaul in summer 2025.
+
 ## Requirements and setup
 
 Use Python 3.13.7. PyCharm is not required; any IDE or a terminal can be used. To keep the project dependencies separate from other Python projects, create a virtual environment in the project directory and install the dependencies there.

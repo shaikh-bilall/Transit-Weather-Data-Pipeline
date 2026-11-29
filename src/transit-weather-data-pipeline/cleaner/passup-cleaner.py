@@ -15,6 +15,7 @@ from utils import MONTH_ABBR, PASSUP_DIRS
 RAW_DIR = PASSUP_DIRS["raw"]
 OUTPUT_DIR = PASSUP_DIRS["staging"]
 TIME_COLUMN = "Time"
+DATE_COLUMN = "Date"
 ROUTE_NUMBER_COLUMN = "Route Number"
 ROUTE_DESTINATION_COLUMN = "Route Destination"
 LOCATION_COLUMN = "Location"
@@ -66,15 +67,35 @@ def _record_year(value):
 
 def _record_date(value):
     value = value.strip()
-    try:
-        return datetime.strptime(value, "%m/%d/%Y %I:%M:%S %p")
-    except ValueError:
+    for timestamp_format in (
+        "%m/%d/%Y %I:%M:%S %p",
+        "%m/%d/%Y %I:%M %p",
+        "%m/%d/%Y %H:%M:%S",
+        "%m/%d/%Y %H:%M",
+    ):
         try:
-            return date.fromisoformat(value[:10])
-        except ValueError as error:
-            raise RuntimeError(
-                f"Invalid {TIME_COLUMN} value: {value!r}."
-            ) from error
+            return datetime.strptime(value, timestamp_format)
+        except ValueError:
+            continue
+
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError as error:
+        raise RuntimeError(
+            f"Invalid {TIME_COLUMN} value: {value!r}."
+        ) from error
+
+
+def _split_timestamp(value):
+    """Return the date and time portions of a source timestamp."""
+    value = value.strip()
+    if "T" in value:
+        return value.split("T", 1)
+
+    parts = value.split(None, 1)
+    if len(parts) == 2:
+        return parts
+    return value, ""
 
 
 def split_point(value):
@@ -139,7 +160,9 @@ def clean_passups(input_path, year, month, output_dir):
 
         output_header = []
         for index, column in enumerate(header):
-            if index == location_index:
+            if index == time_index:
+                output_header.extend([DATE_COLUMN, TIME_COLUMN])
+            elif index == location_index:
                 output_header.extend(["Longitude", "Latitude"])
             else:
                 output_header.append(column)
@@ -165,7 +188,9 @@ def clean_passups(input_path, year, month, output_dir):
                     longitude, latitude = split_point(row[location_index])
                     output_row = []
                     for index, value in enumerate(row):
-                        if index == location_index:
+                        if index == time_index:
+                            output_row.extend(_split_timestamp(value))
+                        elif index == location_index:
                             output_row.extend([longitude, latitude])
                         else:
                             output_row.append(value)
