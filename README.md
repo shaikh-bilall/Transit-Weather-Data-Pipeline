@@ -32,10 +32,15 @@ Choose an option from the menu:
 
 - `d` — download data
 - `v` — validate data
+- `delete` — delete unused data (type the whole word)
 - `h` — show help
 - `q` — quit
 
-For downloads or validation, enter the requested year range in `yyyy-yyyy` format. Each year is the starting year of an academic year that runs from September through the following April. The range includes the first year and excludes the second year; for example, `2023-2024` selects only the academic year starting in 2023, and `2022-2024` selects the academic years starting in 2022 and 2023. It is recommended to validate the downloaded files after all downloads are completed. If a provider rejects a download, check your internet connection and retry. Files already downloaded are skipped.
+For downloads or validation, enter the requested year range in `yyyy-yyyy` format. Each year is the starting year of an academic year that runs from September through the following April. The range includes the first year and excludes the second year; for example, `2023-2024` selects only the academic year starting in 2023, and `2022-2024` selects the academic years starting in 2022 and 2023. It is recommended to validate the downloaded files after all downloads are completed. If a provider rejects a download, check your internet connection and retry. Files already downloaded are skipped if not deleted.
+
+### Deleting unused data
+
+Only `data/processed/` and `data/db/` are needed once the downloads are complete. To free disk space, type `delete` at the menu: it deletes everything else under `data/`, for every year. That includes the raw downloads in `data/raw/` and the intermediate files in `data/staging/`. It does not ask for a year range, and it does not check that the data was validated first. Delete at your own risk: the deleted files cannot be recovered. It is recommended to validate once after the downloads and before deleting. Downloading a year again afterwards fetches and stages all of its files again, because there are no raw or staging files left to reuse.
 
 ## Data and external services
 

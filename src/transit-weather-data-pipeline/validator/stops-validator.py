@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Validate the staged and processed GTFS stops of an academic year."""
+"""Validate the processed GTFS stops of an academic year.
+
+Only data/processed/ is checked: raw and staging files are intermediate and may
+have been removed by the unused-data deleter.
+"""
 
 import argparse
 import csv
@@ -15,13 +19,10 @@ from utils import (
     merged_stops_filename,
     report_failure,
     report_success,
-    stops_filename,
     validate_csv_header,
 )
 
-STAGING_STOPS_DIR = STOPS_DIRS["staging"]
 STOPS_DIR = STOPS_DIRS["processed"]
-STAGED_COLUMNS = ("Stop Number", "Stop Name", "Latitude", "Longitude")
 MERGED_COLUMNS = (
     "Stop Number",
     "Stop Name",
@@ -44,30 +45,26 @@ def parse_args(args=None):
     return parser.parse_args(args)
 
 
-def validate_stops_data(year, staging_dir=STAGING_STOPS_DIR, processed_dir=STOPS_DIR):
-    """Return errors for the year's missing, empty, or invalid stops files."""
+def validate_stops_data(year, processed_dir=STOPS_DIR):
+    """Return errors for the year's missing, empty, or invalid processed stops file."""
+    directory = Path(processed_dir)
+    filename = merged_stops_filename(year)
+    if not directory.is_dir():
+        return [f"Required directory does not exist: {directory}"]
+    csv_path = directory / filename
+    if not csv_path.is_file():
+        return [f"Missing required file: {filename} in {directory}"]
     errors = []
-    for directory, filename, columns, exact in (
-        (Path(staging_dir), stops_filename(year), STAGED_COLUMNS, False),
-        (Path(processed_dir), merged_stops_filename(year), MERGED_COLUMNS, True),
-    ):
-        if not directory.is_dir():
-            errors.append(f"Required directory does not exist: {directory}")
-            continue
-        csv_path = directory / filename
-        if not csv_path.is_file():
-            errors.append(f"Missing required file: {filename} in {directory}")
-            continue
-        try:
-            with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
-                reader = csv.reader(csv_file)
-                header = next(reader, None)
-                for schema_error in validate_csv_header(header, columns, exact):
-                    errors.append(f"Invalid schema in {filename}: {schema_error}")
-                if not has_data_row(reader):
-                    errors.append(f"No data rows found in {filename}")
-        except (OSError, UnicodeError, csv.Error) as error:
-            errors.append(f"Could not read {filename}: {error}")
+    try:
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
+            reader = csv.reader(csv_file)
+            header = next(reader, None)
+            for schema_error in validate_csv_header(header, MERGED_COLUMNS, True):
+                errors.append(f"Invalid schema in {filename}: {schema_error}")
+            if not has_data_row(reader):
+                errors.append(f"No data rows found in {filename}")
+    except (OSError, UnicodeError, csv.Error) as error:
+        errors.append(f"Could not read {filename}: {error}")
     return errors
 
 

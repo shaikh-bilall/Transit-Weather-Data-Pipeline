@@ -20,6 +20,11 @@ PROJECT_ROOT = SRC_DIR.parent
 PACKAGE_DIR = SRC_DIR / "transit-weather-data-pipeline"
 EXPORTER_DIR = PACKAGE_DIR / "exporter"
 VALIDATOR_DIR = PACKAGE_DIR / "validator"
+DELETER_DIR = PACKAGE_DIR / "deleter"
+UNUSED_DATA_DELETER = DELETER_DIR / "unused-data-deleter.py"
+
+# Deleting is not reversible, so it is chosen by typing the whole word.
+DELETE_CHOICE = "delete"
 
 HELP_TEXT = """
 ================================================================================
@@ -27,6 +32,7 @@ Menu options
 ------------
 [d] Download data for a year range.
 [v] Validate data for a year range.
+[delete] Delete unused data (type the whole word).
 [h] Show this help.
 [q] Quit.
 
@@ -37,6 +43,14 @@ Downloads the available data for the year range you enter.
 Validation
 ----------
 Checks the data for the year range you enter and reports any problems.
+
+Delete unused data
+------------------
+Deletes every file under data/ except data/processed/ and data/db/: the raw
+downloads and intermediate staging files, for every year. It frees disk space;
+re-downloading a year fetches and stages its files again. Validation is not
+checked first, so validate after downloading, then delete. Use at your own
+risk: the deleted files cannot be recovered.
 
 Year range
 ----------
@@ -71,7 +85,7 @@ project's schema.sql (Transit-Weather-DB-Interface/src/main/resources/).
 
 Files are organized under data/raw (downloaded source files), data/staging
 (intermediate files), data/processed (final files), and data/db (database
-tables).
+tables). Only data/processed and data/db are needed after downloading.
 ================================================================================
 """
 
@@ -211,6 +225,12 @@ def validation_flow() -> None:
     run_validators(start_year, end_year)
 
 
+def delete_flow() -> bool:
+    """Delete every file under data/ except data/processed and data/db."""
+    print("\nDeleting unused data (everything under data/ except data/processed and data/db)")
+    return run_script(UNUSED_DATA_DELETER, [], "Unused data deleter")
+
+
 def main() -> int:
     """Run the interactive download, validation, and help menu."""
     print("Transit & Weather Data Pipeline")
@@ -220,6 +240,7 @@ def main() -> int:
         while True:
             print("\n[d] Download data")
             print("[v] Validate data")
+            print(f"[{DELETE_CHOICE}] Delete unused data (raw and staging files)")
             print("[h] Help")
             print("[q] Quit")
             choice = ask("> ").lower()
@@ -230,13 +251,15 @@ def main() -> int:
                 download_flow()
             elif choice == "v":
                 validation_flow()
+            elif choice == DELETE_CHOICE:
+                delete_flow()
             elif choice == "h":
                 print(HELP_TEXT)
             elif choice in ("q", "quit", "exit"):
                 print("Goodbye.")
                 return 0
             else:
-                print(f"  Unknown option: {choice!r}. Enter d, v, h, or q.")
+                print(f"  Unknown option: {choice!r}. Enter d, v, {DELETE_CHOICE}, h, or q.")
     except KeyboardInterrupt:
         print("\nInterrupted.")
         return 130

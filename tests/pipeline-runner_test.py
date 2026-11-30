@@ -153,6 +153,28 @@ class TestYearRangeFlows(TestCase):
 
         run_validators.assert_called_once_with(2022, 2024)
 
+    def test_delete_flow_runs_the_unused_data_deleter(self):
+        with (
+            mock.patch.object(pipeline_main, "run_script", return_value=True) as run_script,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertTrue(pipeline_main.delete_flow())
+        self.assertEqual(run_script.call_args.args[:2], (pipeline_main.UNUSED_DATA_DELETER, []))
+        self.assertTrue(pipeline_main.UNUSED_DATA_DELETER.is_file())
+
+    def test_delete_needs_the_whole_word(self):
+        output = io.StringIO()
+        with (
+            mock.patch.object(pipeline_main, "ask", side_effect=["x", "del", "DELETE", "q"]),
+            mock.patch.object(pipeline_main, "delete_flow") as delete_flow,
+            redirect_stdout(output),
+        ):
+            self.assertEqual(pipeline_main.main(), 0)
+        delete_flow.assert_called_once_with()
+        self.assertIn("[delete] Delete unused data", output.getvalue())
+        self.assertIn("Unknown option: 'x'. Enter d, v, delete, h, or q.", output.getvalue())
+        self.assertIn("Unknown option: 'del'.", output.getvalue())
+
     def test_main_dispatches_download_validation_and_help_choices(self):
         output = io.StringIO()
         with (
