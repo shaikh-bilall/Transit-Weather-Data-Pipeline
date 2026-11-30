@@ -56,13 +56,6 @@ class TestDbCsvPipeline(TestCase):
         self.assertEqual(len(calls), 1 + 8 * 2 + 8 * 2)
         self.assertIn("Database CSV Pipeline Success", output)
 
-    def test_unresolved_labels_still_write_the_shard_but_fail(self):
-        key = ("passup-route-normalizer.py", ("--year", "2023", "--month", "9"))
-        result, calls, output = self.run_main({key: pipeline.UNRESOLVED_EXIT_CODE})
-        self.assertEqual(result, 1)
-        self.assertIn(("db-passup-writer.py", ("--year", "2023", "--month", "9")), calls)
-        self.assertIn("route resolution 2023-09 (unresolved labels)", output)
-
     def test_normalizer_error_skips_that_months_shard(self):
         key = ("passup-route-normalizer.py", ("--year", "2024", "--month", "1"))
         result, calls, _output = self.run_main({key: 1})
@@ -70,11 +63,11 @@ class TestDbCsvPipeline(TestCase):
         self.assertNotIn(("db-passup-writer.py", ("--year", "2024", "--month", "1")), calls)
         self.assertIn(("db-passup-writer.py", ("--year", "2024", "--month", "2")), calls)
 
-    def test_transit_failure_skips_route_resolution(self):
+    def test_transit_failure_does_not_block_passups(self):
         key = ("db-transit-writer.py", ("--year", "2023", "--month", "10"))
         result, calls, output = self.run_main({key: 1})
         self.assertEqual(result, 1)
-        self.assertFalse(any(name == "passup-route-normalizer.py" for name, _ in calls))
+        self.assertEqual(sum(name == "db-passup-writer.py" for name, _ in calls), 8)
         self.assertIn("Performance 2023-10", output)
 
     def test_failure_is_one_line(self):

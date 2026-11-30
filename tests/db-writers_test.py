@@ -20,8 +20,8 @@ WEATHER_HEADER = ["Station Longitude", "Station Latitude", "Station Name", "Stat
                   "Time (LST)", "Temperature (Celsius)", "Precipitation (mm)", "Wind Chill", "Snow On Ground (cm)"]
 RESOLVED_HEADER = ["Pass-Up ID", "Pass-Up Type", "Date", "Time", "Route Number", "Route Name",
                    "Route Destination", "Longitude", "Latitude", "Neighborhood Name",
-                   "Pass-Up Route Label", "Route Resolution", "Nearest Route Stop",
-                   "Nearest Route Stop Distance (m)"]
+                   "Pass-Up Route Label", "Route Resolution"]
+ROUTES_HEADER = ["Route Number", "Route Destination", "Route Long Name", "Source Archive"]
 
 
 def read_rows(path):
@@ -47,11 +47,13 @@ class TestStaticWriter(WriterTestCase):
     def setUp(self):
         super().setUp()
         self.stops_dir = self.root / "stops"
+        self.routes_dir = self.root / "routes"
+        self.write_routes(2023, [["24", "Unicity", "Ness Express", "2023-09-03"]])
 
     def write_neighborhoods(self):
         neighborhoods = self.root / "Neighborhoods.csv"
         neighborhoods.write_text(
-            '\ufeff"ID","Name","Location"\n"1288","Downtown","MULTIPOLYGON (((-97.1 49.8, -97.2 49.8, -97.1 49.8)))"\n',
+            '﻿"ID","Name","Location"\n"1288","Downtown","MULTIPOLYGON (((-97.1 49.8, -97.2 49.8, -97.1 49.8)))"\n',
             encoding="utf-8",
         )
         return neighborhoods
@@ -59,20 +61,23 @@ class TestStaticWriter(WriterTestCase):
     def write_year(self, year, rows):
         write_csv(self.stops_dir / f"Stops-With-Neighborhoods-{year}.csv", STOP_HEADER, rows)
 
+    def write_routes(self, year, rows):
+        write_csv(self.routes_dir / f"Routes-{year}.csv", ROUTES_HEADER, rows)
+
     def write(self):
         return static_writer.write_static_tables(
-            SCHEMA_SQL, self.write_neighborhoods(), self.stops_dir, self.db_dir
+            SCHEMA_SQL, self.write_neighborhoods(), self.stops_dir, self.db_dir, self.routes_dir
         )
 
     def bus_stops(self):
         return read_rows(self.db_dir / "BusStop.csv")
 
-    def test_writes_both_tables_in_schema_shape(self):
+    def test_writes_every_table_in_schema_shape(self):
         self.write_year(2023, [["00123", "Northbound Main at Broadway", "Downtown", "-97.13951848252839", "49.87126079164335"]])
         counts, years = self.write()
 
-        self.assertEqual(counts, {"Neighborhood": 1, "BusStop": 1})
-        self.assertEqual(years, [2023])
+        self.assertEqual(counts, {"Neighborhood": 1, "BusStop": 1, "BusRoute": 1})
+        self.assertEqual(years, {"stops": [2023], "routes": [2023]})
         self.assertEqual(read_rows(self.db_dir / "Neighborhood.csv"), [
             ["Name", "NeighborhoodID", "Polygon"],
             ["Downtown", "1288", "MULTIPOLYGON (((-97.1 49.8, -97.2 49.8, -97.1 49.8)))"],
@@ -80,6 +85,10 @@ class TestStaticWriter(WriterTestCase):
         self.assertEqual(self.bus_stops(), [
             ["StopNumber", "StopName", "Latitude", "Longitude", "NeighborhoodName"],
             ["00123", "Northbound Main at Broadway", "49.87126079164335", "-97.13951848252839", "Downtown"],
+        ])
+        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv"), [
+            ["RouteNumber", "RouteDestination"],
+            ["24", "Unicity"],
         ])
         self.assertFalse((self.db_dir / "Neighborhood.csv").read_bytes().startswith(b"\xef\xbb\xbf"))
 
@@ -93,12 +102,42 @@ class TestStaticWriter(WriterTestCase):
             ["30003", "Opened in 2023", "Downtown", "-97.30", "49.95"],
         ])
         _counts, years = self.write()
-        self.assertEqual(years, [2022, 2023])
+        self.assertEqual(years["stops"], [2022, 2023])
         self.assertEqual(self.bus_stops()[1:], [
             ["10001", "New name", "49.81", "-97.11", "Downtown"],
             ["20002", "Retired in 2023", "49.90", "-97.20", "Downtown"],
             ["30003", "Opened in 2023", "49.95", "-97.30", "Downtown"],
         ])
+
+    def test_bus_route_is_the_union_of_every_years_pairs(self):
+        self.write_year(2023, [["1", "A", "Downtown", "-97.1", "49.8"]])
+        self.write_routes(2022, [
+            ["24", "Unicity", "Ness Express", "2022-09-04"],
+            ["24", "Westwood", "Ness Express", "2022-09-04"],
+        ])
+        self.write_routes(2023, [
+            ["24", "Unicity", "Ness Super Express", "2023-09-03"],
+            ["BLUE", "Downtown", "", "2023-09-03"],
+        ])
+        _counts, years = self.write()
+        self.assertEqual(years["routes"], [2022, 2023])
+        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1:], [
+            ["24", "Unicity"], ["24", "Westwood"], ["BLUE", "Downtown"],
+        ])
+
+    def test_routes_already_in_bus_route_are_kept(self):
+        self.write_year(2023, [["1", "A", "Downtown", "-97.1", "49.8"]])
+        self.write_routes(2022, [["11", "Polo Park", "Portage", "2022-09-04"]])
+        self.write()
+        (self.routes_dir / "Routes-2022.csv").unlink()
+        self.write()
+        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1:], [["11", "Polo Park"], ["24", "Unicity"]])
+
+    def test_no_yearly_routes_is_an_error(self):
+        self.write_year(2023, [["1", "A", "Downtown", "-97.1", "49.8"]])
+        (self.routes_dir / "Routes-2023.csv").unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.write()
 
     def test_stops_already_in_bus_stop_are_kept(self):
         self.write_year(2022, [["20002", "Only in 2022", "Downtown", "-97.20", "49.90"]])
@@ -111,8 +150,10 @@ class TestStaticWriter(WriterTestCase):
     def test_other_files_in_the_stops_directory_are_ignored(self):
         self.write_year(2023, [["1", "A", "Downtown", "-97.1", "49.8"]])
         write_csv(self.stops_dir / "Stops-With-Neighborhoods.csv", STOP_HEADER, [["2", "B", "Downtown", "0", "0"]])
+        write_csv(self.routes_dir / "Routes.csv", ROUTES_HEADER, [["9", "Old", "", ""]])
         self.write()
         self.assertEqual([row[0] for row in self.bus_stops()[1:]], ["1"])
+        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1:], [["24", "Unicity"]])
 
     def test_stop_without_neighborhood_is_written_not_dropped(self):
         self.write_year(2023, [["00123", "Stop", "", "-97.1", "49.8"]])
@@ -126,7 +167,9 @@ class TestStaticWriter(WriterTestCase):
     def test_missing_neighborhoods_is_an_error(self):
         self.write_year(2023, [["1", "A", "Downtown", "-97.1", "49.8"]])
         with self.assertRaises(FileNotFoundError):
-            static_writer.write_static_tables(SCHEMA_SQL, self.root / "none.csv", self.stops_dir, self.db_dir)
+            static_writer.write_static_tables(
+                SCHEMA_SQL, self.root / "none.csv", self.stops_dir, self.db_dir, self.routes_dir
+            )
 
     def test_missing_source_column_is_an_error(self):
         write_csv(self.stops_dir / "Stops-With-Neighborhoods-2023.csv", ["Stop Number", "Stop Name"], [["1", "x"]])
@@ -161,15 +204,22 @@ class TestWeatherWriter(WriterTestCase):
         self.assertFalse((self.db_dir / "TimeAndWeather-2023-09.csv").exists())
 
 
+def transit_row(row_id, stop, route, destination, date="2023-09-01", time="06:31:20", deviation="58"):
+    return [row_id, stop, route, "Route name", destination, "Weekday", date, time, deviation, "0", "0"]
+
+
 @requires_schema
 class TestTransitWriter(WriterTestCase):
     def setUp(self):
         super().setUp()
         self.routes_csv = self.root / "Routes-2023.csv"
-        self.write_routes([["24", "Ness Express", "3"], ["BLUE", "BLUE Rapid", "3"]])
-
-    def write_routes(self, rows):
-        write_csv(self.routes_csv, ["Route Number", "Route Long Name", "Route Type"], rows)
+        write_csv(self.routes_csv, ROUTES_HEADER, [
+            ["24", "Unicity", "Ness Express", "2023-09-03"],
+            ["24", "City Hall", "Ness Express", "2023-09-03"],
+            ["55", "University of Winnipeg via Meadowood", "St. Anne's", "2023-09-03"],
+            ["55", "University of Winnipeg via Dakota", "St. Anne's", "2023-09-03"],
+            ["BLUE", "Downtown", "", "2023-09-03"],
+        ])
 
     def write_month(self, year, month, rows):
         write_csv(self.root / "transit" / transit_writer.input_filename(year, month), TRANSIT_HEADER, rows)
@@ -180,48 +230,61 @@ class TestTransitWriter(WriterTestCase):
             self.routes_csv,
         )
 
+    def performance(self, year=2023, month=9):
+        return read_rows(self.db_dir / f"Performance-{year}-{month:02d}.csv")
+
     def test_performance_shape_and_hour(self):
-        self.write_month(2023, 9, [
-            ["1", "20142", "24", "Ness Express", "Unicity", "Weekday", "2023-09-01", "06:31:20", "58", "-97.2", "49.8"],
-        ])
+        self.write_month(2023, 9, [transit_row("1", "20142", "24", "Unicity")])
         stats = self.write()
-        self.assertEqual(read_rows(self.db_dir / "Performance-2023-09.csv"), [
+        self.assertEqual(self.performance(), [
             ["RouteNumber", "RouteDestination", "StopNumber", "Date", "Time", "ScheduledTime", "Deviation"],
             ["24", "Unicity", "20142", "2023-09-01", "06:00:00", "06:31:20", "58"],
         ])
-        self.assertEqual(stats["written"], 1)
+        self.assertEqual((stats["written"], stats["discarded"]), (1, 0))
+
+    def test_partial_match_is_written_with_the_bus_route_destination(self):
+        self.write_month(2023, 9, [transit_row("1", "20142", "55", "via Meadowood")])
+        self.write()
+        self.assertEqual(self.performance()[1][:2], ["55", "University of Winnipeg via Meadowood"])
+
+    def test_unmatched_ambiguous_and_unknown_rows_are_discarded(self):
+        self.write_month(2023, 9, [
+            transit_row("1", "20142", "24", "Unicity"),
+            transit_row("2", "20142", "24", "Polo Park"),          # no match
+            transit_row("3", "20142", "55", "University of Winnipeg"),  # two matches
+            transit_row("4", "20142", "211", "Downtown"),         # route not in BusRoute
+            transit_row("5", "20142", "24", "Polo Park"),
+        ])
+        stats = self.write()
+        self.assertEqual((stats["written"], stats["discarded"]), (1, 4))
+        self.assertEqual(len(self.performance()), 2)
+        self.assertEqual(stats["discarded_pairs"], [
+            ("24", "Polo Park", "no match", 2),
+            ("211", "Downtown", "route not in BusRoute", 1),
+            ("55", "University of Winnipeg", "ambiguous", 1),
+        ])
+        self.assertEqual(read_rows(self.root / "staging" / "Performance-Destinations-2023-09.csv"), [
+            ["RouteNumber", "SourceDestination", "RouteDestination", "Match", "Rows"],
+            ["211", "Downtown", "", "route not in BusRoute", "1"],
+            ["24", "Polo Park", "", "no match", "2"],
+            ["24", "Unicity", "Unicity", "exact", "1"],
+            ["55", "University of Winnipeg", "", "ambiguous", "1"],
+        ])
+        self.assertEqual(read_rows(self.db_dir / "StoppedAt.csv")[1:], [["24", "Unicity", "20142"]])
 
     def test_rows_differing_only_in_row_id_are_all_written_for_the_database_to_drop(self):
-        row = ["24", "Ness Express", "Unicity", "Weekday", "2023-09-01", "06:31:20", "58", "-97.2", "49.8"]
-        self.write_month(2023, 9, [["1", "20142", *row], ["2", "20142", *row]])
+        row = transit_row("1", "20142", "24", "Unicity")
+        self.write_month(2023, 9, [row, ["2", *row[1:]]])
         self.assertEqual(self.write()["written"], 2)
-        self.assertEqual(len(read_rows(self.db_dir / "Performance-2023-09.csv")), 3)
-
-    def test_route_name_comes_from_processed_routes(self):
-        self.write_month(2023, 9, [["1", "10001", "BLUE", "Route BLUE", "Downtown", "Weekday", "2023-09-01", "07:00:00", "1", "0", "0"]])
-        self.write()
-        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1], ["BLUE", "Downtown", "BLUE Rapid"])
-
-    def test_route_missing_from_routes_csv_is_reported_not_named(self):
-        self.write_month(2023, 9, [["1", "10001", "211", "Standby Special", "Downtown", "Weekday", "2023-09-01", "07:00:00", "1", "0", "0"]])
-        stats = self.write()
-        self.assertEqual(stats["unnamed"], ["211"])
-        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1], ["211", "Downtown", ""])
-
-    def test_empty_long_name_falls_back_to_the_route_id(self):
-        self.write_routes([["BLUE", "", "3"]])
-        self.write_month(2023, 9, [["1", "10001", "BLUE", "Route BLUE", "Downtown", "Weekday", "2023-09-01", "07:00:00", "1", "0", "0"]])
-        self.assertEqual(self.write()["unnamed"], [])
-        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1], ["BLUE", "Downtown", "BLUE"])
+        self.assertEqual(len(self.performance()), 3)
 
     def test_routes_default_to_the_months_academic_year(self):
-        self.write_month(2024, 1, [["1", "10001", "BLUE", "Route BLUE", "Downtown", "Weekday", "2024-01-02", "07:00:00", "1", "0", "0"]])
+        self.write_month(2024, 1, [transit_row("1", "10001", "BLUE", "Downtown", date="2024-01-02")])
         with mock.patch.object(transit_writer, "ROUTES_DIR", self.root):
             stats = transit_writer.write_transit_month(
                 2024, 1, SCHEMA_SQL, self.root / "transit", self.db_dir, self.root / "staging"
             )
-        self.assertEqual(stats["routes_file"], "Routes-2023.csv")
-        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1], ["BLUE", "Downtown", "BLUE Rapid"])
+        self.assertEqual((stats["routes_file"], stats["written"]), ("Routes-2023.csv", 1))
 
     def test_missing_routes_csv_is_an_error(self):
         self.routes_csv.unlink()
@@ -229,67 +292,54 @@ class TestTransitWriter(WriterTestCase):
         with self.assertRaises(FileNotFoundError):
             self.write()
 
-    def test_bus_route_and_stopped_at_accumulate_across_months(self):
-        self.write_month(2023, 9, [["1", "20142", "24", "Ness Express", "Unicity", "Weekday", "2023-09-01", "06:31:20", "58", "0", "0"]])
-        self.write_month(2023, 10, [["2", "10001", "BLUE", "BLUE", "Downtown", "Weekday", "2023-10-01", "07:00:00", "1", "0", "0"]])
+    def test_bus_route_is_not_written_by_the_transit_writer(self):
+        self.write_month(2023, 9, [transit_row("1", "20142", "24", "Unicity")])
+        self.write()
+        self.assertFalse((self.db_dir / "BusRoute.csv").exists())
+
+    def test_stopped_at_accumulates_across_months(self):
+        self.write_month(2023, 9, [transit_row("1", "20142", "24", "Unicity")])
+        self.write_month(2023, 10, [transit_row("2", "10001", "BLUE", "Downtown", date="2023-10-01")])
         self.write(2023, 9)
         self.write(2023, 10)
         self.write(2023, 9)  # re-running a month is harmless
-
-        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv"), [
-            ["RouteNumber", "RouteDestination", "RouteName"],
-            ["24", "Unicity", "Ness Express"],
-            ["BLUE", "Downtown", "BLUE Rapid"],
-        ])
         self.assertEqual(read_rows(self.db_dir / "StoppedAt.csv"), [
             ["RouteNumber", "RouteDestination", "StopNumber"],
             ["24", "Unicity", "20142"],
             ["BLUE", "Downtown", "10001"],
         ])
-        self.assertEqual(read_rows(self.root / "staging" / "Route-Stops-2023-10.csv"), [
-            ["RouteNumber", "RouteDestination", "StopNumber"],
-            ["BLUE", "Downtown", "10001"],
-        ])
-
-    def test_renamed_route_is_written_twice_and_reported(self):
-        self.write_month(2023, 9, [["1", "20142", "24", "Ness Express", "Unicity", "Weekday", "2023-09-01", "06:31:20", "58", "0", "0"]])
-        self.write()
-        self.write_routes([["24", "Ness", "3"]])
-        stats = self.write()
-        self.assertEqual(stats["conflicts"], {("24", "Unicity"): ["Ness", "Ness Express"]})
-        self.assertEqual(len(read_rows(self.db_dir / "BusRoute.csv")), 3)
 
     def test_date_outside_the_month_is_an_error(self):
-        self.write_month(2023, 9, [["1", "20142", "24", "N", "Unicity", "Weekday", "2023-10-01", "06:31:20", "58", "0", "0"]])
+        self.write_month(2023, 9, [transit_row("1", "20142", "24", "Unicity", date="2023-10-01")])
         with self.assertRaises(ValueError):
             self.write()
 
     def test_non_iso_date_is_an_error_not_a_guess(self):
-        self.write_month(2023, 9, [["1", "20142", "24", "N", "Unicity", "Weekday", "09/01/2023", "06:31", "58", "0", "0"]])
+        self.write_month(2023, 9, [transit_row("1", "20142", "24", "Unicity", date="09/01/2023", time="06:31")])
         with self.assertRaises(ValueError) as caught:
             self.write()
         self.assertIn("09/01/2023", str(caught.exception))
 
     def test_minutes_only_time_gets_seconds(self):
-        self.write_month(2023, 9, [["1", "20142", "24", "N", "Unicity", "Weekday", "2023-09-01", "06:31", "58", "0", "0"]])
+        self.write_month(2023, 9, [transit_row("1", "20142", "24", "Unicity", time="06:31")])
         self.write()
-        self.assertEqual(read_rows(self.db_dir / "Performance-2023-09.csv")[1][4:6], ["06:00:00", "06:31:00"])
+        self.assertEqual(self.performance()[1][4:6], ["06:00:00", "06:31:00"])
 
-    def test_main_reports_unnamed_routes_and_conflicts_as_failure(self):
+    def test_main_reports_discarded_rows_as_success(self):
         output = io.StringIO()
-        stats = {"file": "Performance-2023-09.csv", "written": 1, "routes": 1, "stopped_at": 1,
-                 "routes_file": "Routes-2023.csv", "unnamed": ["211"], "conflicts": {("24", "Unicity"): ["A", "B"]}}
+        stats = {"file": "Performance-2023-09.csv", "written": 1, "discarded": 2, "stopped_at": 1,
+                 "routes_file": "Routes-2023.csv", "destinations_file": "Performance-Destinations-2023-09.csv",
+                 "discarded_pairs": [("24", "Polo Park", "no match", 2)]}
         with (
             mock.patch.object(transit_writer, "write_transit_month", return_value=stats),
             redirect_stdout(output),
-            self.assertRaises(SystemExit) as exit_info,
         ):
             transit_writer.main(["--year", "2023", "--month", "9"])
-        self.assertEqual(exit_info.exception.code, 1)
         text = output.getvalue()
         self.assertEqual(len(text.strip().splitlines()), 1)
-        self.assertIn("no Route Long Name in Routes-2023.csv: 211", text)
-        self.assertIn("24 'Unicity': ['A', 'B']", text)
+        self.assertIn("Database Transit Writer Success", text)
+        self.assertIn("2 row(s)", text)
+        self.assertIn("24 'Polo Park' x2 (no match)", text)
 
 
 @requires_schema
@@ -300,12 +350,12 @@ class TestPassupWriter(WriterTestCase):
     def test_converts_date_and_time_and_drops_trace_columns(self):
         self.write_source([
             ["3754446", "Full Bus Pass-Up", "09/06/2023", "07:34:55 PM", "BLUE", "", "Downtown",
-             "-97.1568719984161", "49.8153558308521", "Montcalm", "To Downtown", "exact", "10001", "12"],
+             "-97.1568719984161", "49.8153558308521", "Montcalm", "To Downtown", "partial"],
             ["3754447", "Full Bus Pass-Up", "2023-09-06", "12:05:00 AM", "", "", "",
-             "-97.5", "50.3", "", "", "no route", "", ""],
+             "-97.5", "50.3", "", "", "no route"],
         ])
-        name, count = passup_writer.write_passup_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
-        self.assertEqual((name, count), ("PassUp-2023-09.csv", 2))
+        name, count, discarded = passup_writer.write_passup_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
+        self.assertEqual((name, count, discarded), ("PassUp-2023-09.csv", 2, 0))
         self.assertEqual(read_rows(self.db_dir / name), [
             ["PassUpID", "PassUpType", "Date", "PassUpTime", "Time", "Longitude", "Latitude",
              "RouteNumber", "RouteDestination", "NeighborhoodName"],
@@ -323,16 +373,26 @@ class TestPassupWriter(WriterTestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 passup_writer.to_iso_date(bad)
 
-    def test_unresolved_label_is_kept_not_nulled(self):
+    def test_unmatched_pass_ups_are_discarded(self):
         self.write_source([
-            ["1", "Full Bus Pass-Up", "09/06/2023", "07:34:55 AM", "24", "", "To Downtown",
-             "-97.1", "49.8", "X", "To Downtown", "unresolved", "", ""],
+            ["1", "Full Bus Pass-Up", "09/06/2023", "07:34:55 AM", "24", "", "",
+             "-97.1", "49.8", "X", "To Downtown", "no match"],
+            ["2", "Full Bus Pass-Up", "09/06/2023", "07:35:55 AM", "55", "", "",
+             "-97.1", "49.8", "X", "To University", "ambiguous"],
+            ["3", "Full Bus Pass-Up", "09/06/2023", "07:36:55 AM", "24", "", "Unicity",
+             "-97.1", "49.8", "X", "To Unicity", "exact"],
         ])
-        passup_writer.write_passup_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
-        self.assertEqual(read_rows(self.db_dir / "PassUp-2023-09.csv")[1][7:9], ["24", "To Downtown"])
+        _name, count, discarded = passup_writer.write_passup_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
+        self.assertEqual((count, discarded), (1, 2))
+        self.assertEqual([row[0] for row in read_rows(self.db_dir / "PassUp-2023-09.csv")[1:]], ["3"])
+
+    def test_source_without_the_resolution_column_is_an_error(self):
+        write_csv(self.root / passup_writer.input_filename(2023, 9), RESOLVED_HEADER[:-1], [])
+        with self.assertRaises(ValueError):
+            passup_writer.write_passup_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
 
     def test_bad_time_names_the_line(self):
-        self.write_source([["1", "T", "09/06/2023", "7pm", "24", "", "D", "0", "0", "", "D", "exact", "", ""]])
+        self.write_source([["1", "T", "09/06/2023", "7pm", "24", "", "D", "0", "0", "", "D", "exact"]])
         with self.assertRaises(ValueError) as caught:
             passup_writer.write_passup_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
         self.assertIn("line 2", str(caught.exception))

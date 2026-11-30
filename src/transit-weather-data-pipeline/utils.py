@@ -71,6 +71,93 @@ def academic_year_of(year, month):
     return year if month >= 9 else year - 1
 
 
+# --------------------------------------------------------- route destinations
+
+ROUTE_NUMBER_COLUMN = "Route Number"
+ROUTE_DESTINATION_COLUMN = "Route Destination"
+
+# How a source destination was matched to a BusRoute destination of its route.
+# Only EXACT and PARTIAL rows are kept; the others are discarded.
+DESTINATION_EXACT = "exact"
+DESTINATION_PARTIAL = "partial"
+DESTINATION_AMBIGUOUS = "ambiguous"
+DESTINATION_NO_MATCH = "no match"
+DESTINATION_NO_ROUTE = "route not in BusRoute"
+DESTINATION_KEPT = (DESTINATION_EXACT, DESTINATION_PARTIAL)
+
+# The route-resolved pass-ups (passup-route-normalizer.py) keep the original
+# label and how it was matched; the PassUp writer loads only these rules.
+PASSUP_LABEL_COLUMN = "Pass-Up Route Label"
+PASSUP_RULE_COLUMN = "Route Resolution"
+PASSUP_NO_ROUTE = "no route"  # neither a route number nor a label: loaded with no route
+PASSUP_LOADED_RULES = (*DESTINATION_KEPT, PASSUP_NO_ROUTE)
+
+_LEADING_TO = re.compile(r"^to\s+")
+_NON_WORD = re.compile(r"[^0-9a-z]+")
+
+
+def normalize_destination(text):
+    """Normalize a destination for comparison ("To St. Mary's & Dakota" -> "st mary s and dakota")."""
+    text = _LEADING_TO.sub("", text.strip().lower())
+    text = _NON_WORD.sub(" ", text.replace("&", " and "))
+    return " ".join("centre" if word == "center" else word for word in text.split())
+
+
+def _contains_words(outer, inner):
+    """Whether ``inner``'s words appear consecutively in ``outer``."""
+    return bool(inner) and f" {inner} " in f" {outer} "
+
+
+def match_destination(destination, candidates):
+    """Match a destination to one of its route's BusRoute destinations.
+
+    Returns (rule, matched destination or None). The match is exact, or else
+    partial: after normalizing, one contains the other as whole words. A
+    destination is kept only if exactly one candidate matches.
+    """
+    if destination in candidates:
+        return DESTINATION_EXACT, destination
+    normalized = normalize_destination(destination)
+    matches = sorted(
+        candidate
+        for candidate in candidates
+        if _contains_words(normalize_destination(candidate), normalized)
+        or _contains_words(normalized, normalize_destination(candidate))
+    )
+    if len(matches) == 1:
+        return DESTINATION_PARTIAL, matches[0]
+    return (DESTINATION_AMBIGUOUS if matches else DESTINATION_NO_MATCH), None
+
+
+def match_route_destination(route_number, destination, destinations_by_route):
+    """Match a (route, destination) against {route: destinations}; see match_destination."""
+    candidates = destinations_by_route.get(route_number)
+    if not candidates:
+        return DESTINATION_NO_ROUTE, None
+    return match_destination(destination, candidates)
+
+
+def load_route_destinations(routes_csv):
+    """Return {Route Number: {Route Destination}} from a processed Routes-<Year>.csv."""
+    routes_csv = Path(routes_csv)
+    if not routes_csv.is_file():
+        raise FileNotFoundError(f"Routes file not found: {routes_csv}.")
+    destinations = {}
+    with routes_csv.open("r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        missing = [
+            c for c in (ROUTE_NUMBER_COLUMN, ROUTE_DESTINATION_COLUMN)
+            if c not in (reader.fieldnames or [])
+        ]
+        if missing:
+            raise ValueError(f"{routes_csv.name} is missing columns: {missing}.")
+        for row in reader:
+            destinations.setdefault(row[ROUTE_NUMBER_COLUMN], set()).add(
+                row[ROUTE_DESTINATION_COLUMN]
+            )
+    return destinations
+
+
 # ------------------------------------------------------------------ GTFS archives
 
 
@@ -268,12 +355,6 @@ DB_SCHEMA_SQL = (
     / "schema.sql"
 )
 
-# Curated (RouteNumber, pass-up label) -> RouteDestination mappings, with a
-# justification for each. Reviewed by the user; committed with the code.
-PASSUP_ROUTE_MAPPING_CSV = (
-    PROJECT_ROOT / "src" / "transit-weather-data-pipeline" / "mappings"
-    / "passup-route-destinations.csv"
-)
 
 MONTH_ABBR = {
     1: "Jan",

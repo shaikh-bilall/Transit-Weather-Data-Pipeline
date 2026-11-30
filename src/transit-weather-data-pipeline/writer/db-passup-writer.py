@@ -1,8 +1,11 @@
 """Write one month of PassUp to data/db/PassUp-YYYY-MM.csv.
 
-Reads the route-resolved pass-ups written by passup-route-normalizer.py. Dates
-become ISO (YYYY-MM-DD), times become 24-hour HH:MM:SS, and Time is the hour of
-PassUpTime. The original route label stays in the processed file only.
+Reads the route-resolved pass-ups written by passup-route-normalizer.py and
+loads the rows whose label matched a BusRoute destination of their route, and
+the rows with no route at all. The rest (no match, several matches, a route not
+in BusRoute) are discarded and counted. Dates become ISO (YYYY-MM-DD), times
+become 24-hour HH:MM:SS, and Time is the hour of PassUpTime. The original route
+label stays in the processed file only.
 """
 
 import argparse
@@ -26,6 +29,8 @@ from utils import (
     DB_SCHEMA_SQL,
     MONTH_ABBR,
     PASSUP_DIRS,
+    PASSUP_LOADED_RULES,
+    PASSUP_RULE_COLUMN,
     report_failure,
     report_success,
 )
@@ -84,19 +89,27 @@ def to_24_hour(value):
     return _parse(value, TIME_FORMATS, "Time").strftime("%H:%M:%S")
 
 
-def iter_passups(input_path, columns, year, month):
+def iter_passups(input_path, columns, year, month, stats):
+    """Yield the month's loadable PassUp rows; count the discarded ones in ``stats``."""
     month_prefix = f"{year:04d}-{month:02d}-"
     with open(input_path, "r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames is None:
             raise ValueError(f"{Path(input_path).name} has no header row.")
         missing = sorted(
-            {s for s in PASSUP_COLUMN_MAP.values() if s not in reader.fieldnames}
+            {
+                s
+                for s in (*PASSUP_COLUMN_MAP.values(), PASSUP_RULE_COLUMN)
+                if s not in reader.fieldnames
+            }
         )
         if missing:
             raise ValueError(f"{Path(input_path).name} is missing columns: {missing}.")
         for record in reader:
             where = f"{Path(input_path).name} line {reader.line_num}"
+            if record[PASSUP_RULE_COLUMN] not in PASSUP_LOADED_RULES:
+                stats["discarded"] += 1
+                continue
             try:
                 event_date = to_iso_date(record["Date"])
                 event_time = to_24_hour(record["Time"])
@@ -116,33 +129,41 @@ def iter_passups(input_path, columns, year, month):
 def write_passup_month(
     year, month, schema_path=DB_SCHEMA_SQL, input_dir=INPUT_DIR, output_dir=OUTPUT_DIR
 ):
-    """Write one month's shard; return (filename, rows)."""
+    """Write one month's shard; return (filename, rows written, rows discarded)."""
     table = load_schema(schema_path)["PassUp"]
     check_mapping(table, PASSUP_COLUMN_MAP)
     input_path = Path(input_dir) / input_filename(year, month)
     if not input_path.is_file():
         raise FileNotFoundError(f"Route-resolved pass-up file not found: {input_path}.")
     output_path = Path(output_dir) / shard_filename(table.name, year, month)
+    stats = {"discarded": 0}
     count = write_table_csv(
         output_path,
         table.csv_columns,
-        iter_passups(input_path, table.csv_columns, year, month),
+        iter_passups(input_path, table.csv_columns, year, month, stats),
     )
-    return output_path.name, count
+    return output_path.name, count, stats["discarded"]
 
 
 def main(args=None):
     config = parse_args(args)
     try:
-        filename, count = write_passup_month(
+        filename, count, discarded = write_passup_month(
             config.year, config.month, schema_path=config.schema
         )
     except (OSError, ValueError, KeyError, csv.Error) as error:
         report_failure("Database Pass-up Writer", error)
         sys.exit(1)
 
+    note = (
+        f" {discarded} pass-up(s) with no single matching BusRoute destination were "
+        f"discarded (see {input_filename(config.year, config.month)})."
+        if discarded
+        else ""
+    )
     report_success(
-        "Database Pass-up Writer", f"{filename} ({count} rows) was written successfully."
+        "Database Pass-up Writer",
+        f"{filename} ({count} rows) was written successfully.{note}",
     )
 
 

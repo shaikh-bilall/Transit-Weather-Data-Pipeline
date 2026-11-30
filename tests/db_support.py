@@ -63,9 +63,9 @@ def build_valid_db(db_dir, year=ACADEMIC_YEAR):
         ["10001", "Northbound Main at Broadway", "49.89", "-97.14", "Downtown"],
         ["01002", "Westbound Portage at Arlington", "49.88", "-97.17", "Wolseley"],
     ])
-    write_csv(db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination", "RouteName"], [
-        ["11", "Polo Park", "Portage-Kildonan"],
-        ["BLUE", "Downtown", "BLUE"],
+    write_csv(db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination"], [
+        ["11", "Polo Park"],
+        ["BLUE", "Downtown"],
     ])
     write_csv(db_dir / "StoppedAt.csv", ["RouteNumber", "RouteDestination", "StopNumber"], [
         ["11", "Polo Park", "10001"],

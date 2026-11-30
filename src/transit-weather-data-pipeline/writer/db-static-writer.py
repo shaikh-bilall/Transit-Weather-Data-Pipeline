@@ -1,10 +1,11 @@
-"""Write the Neighborhood and BusStop tables to data/db/.
+"""Write the Neighborhood, BusStop and BusRoute tables to data/db/.
 
 BusStop is the union of every academic year's processed stops
 (data/processed/stops/Stops-With-Neighborhoods-<Year>.csv). A stop listed by
-several years' GTFS archives takes the newest year's row. Stops already in
-data/db/BusStop.csv that no present year lists are kept, so adding a year
-never drops another year's stops.
+several years' GTFS archives takes the newest year's row. BusRoute is the union
+of every academic year's (Route Number, Route Destination) pairs
+(data/processed/routes/Routes-<Year>.csv). Rows already in data/db/ that no
+present year lists are kept, so adding a year never drops another year's rows.
 """
 
 import argparse
@@ -28,6 +29,9 @@ from utils import (
     DB_SCHEMA_SQL,
     NEIGHBORHOOD_DIRS,
     NEIGHBORHOOD_FILENAME,
+    ROUTE_DESTINATION_COLUMN,
+    ROUTE_NUMBER_COLUMN,
+    ROUTES_DIRS,
     STOPS_DIRS,
     report_failure,
     report_success,
@@ -35,14 +39,20 @@ from utils import (
 
 NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["processed"] / NEIGHBORHOOD_FILENAME
 STOPS_DIR = STOPS_DIRS["processed"]
+ROUTES_DIR = ROUTES_DIRS["processed"]
 OUTPUT_DIR = DB_DIRS["processed"]
 YEARLY_STOPS_PATTERN = re.compile(r"Stops-With-Neighborhoods-(\d{4})\.csv")
+YEARLY_ROUTES_PATTERN = re.compile(r"Routes-(\d{4})\.csv")
 
 # Schema column -> source column.
 NEIGHBORHOOD_COLUMN_MAP = {
     "Name": "Name",
     "NeighborhoodID": "ID",
     "Polygon": "Location",
+}
+BUS_ROUTE_COLUMN_MAP = {
+    "RouteNumber": ROUTE_NUMBER_COLUMN,
+    "RouteDestination": ROUTE_DESTINATION_COLUMN,
 }
 BUS_STOP_COLUMN_MAP = {
     "StopNumber": "Stop Number",
@@ -58,7 +68,7 @@ csv.field_size_limit(2**31 - 1)
 
 def parse_args(args=None):
     parser = argparse.ArgumentParser(
-        description="Write the Neighborhood and BusStop tables to data/db/."
+        description="Write the Neighborhood, BusStop and BusRoute tables to data/db/."
     )
     parser.add_argument(
         "--schema",
@@ -92,22 +102,39 @@ def project_rows(table, column_map, source_path):
             yield row
 
 
-def yearly_stops_files(stops_dir):
-    """Return [(year, path)] of the processed per-year stops, oldest first."""
-    stops_dir = Path(stops_dir)
-    if not stops_dir.is_dir():
+def yearly_files(directory, pattern):
+    """Return [(year, path)] of a directory's per-year files, oldest first."""
+    directory = Path(directory)
+    if not directory.is_dir():
         return []
     found = []
-    for path in stops_dir.iterdir():
-        match = YEARLY_STOPS_PATTERN.fullmatch(path.name)
+    for path in directory.iterdir():
+        match = pattern.fullmatch(path.name)
         if match and path.is_file():
             found.append((int(match.group(1)), path))
     return sorted(found)
 
 
-def bus_stop_rows(table, stops_dir, existing_path):
-    """BusStop rows: every year's stops, the newest year winning per stop."""
-    key = table.csv_columns.index("StopNumber")
+def yearly_stops_files(stops_dir):
+    """Return [(year, path)] of the processed per-year stops, oldest first."""
+    return yearly_files(stops_dir, YEARLY_STOPS_PATTERN)
+
+
+def yearly_routes_files(routes_dir):
+    """Return [(year, path)] of the processed per-year routes, oldest first."""
+    return yearly_files(routes_dir, YEARLY_ROUTES_PATTERN)
+
+
+def union_yearly_rows(table, column_map, key_columns, files, existing_path, source):
+    """Rows of every year's file, one per key, the newest year winning.
+
+    Rows already in ``existing_path`` (with the current header) are kept.
+    """
+    if not files:
+        raise FileNotFoundError(
+            f"No {source}; run its exporter for at least one academic year."
+        )
+    keys = [table.csv_columns.index(column) for column in key_columns]
     rows = {}
     existing_path = Path(existing_path)
     if existing_path.is_file():
@@ -115,17 +142,27 @@ def bus_stop_rows(table, stops_dir, existing_path):
             header = next(csv.reader(handle), None)
         if header is not None and tuple(header) == table.csv_columns:
             for _line, row in read_table_rows(existing_path):
-                rows[row[key]] = row
-    files = yearly_stops_files(stops_dir)
-    if not files:
-        raise FileNotFoundError(
-            f"No Stops-With-Neighborhoods-<Year>.csv in {stops_dir}; "
-            "run the stops exporter for at least one academic year."
-        )
+                rows[tuple(row[k] for k in keys)] = row
     for _year, path in files:  # oldest first, so newer years overwrite
-        for row in project_rows(table, BUS_STOP_COLUMN_MAP, path):
-            rows[row[key]] = row
-    return [rows[stop] for stop in sorted(rows)], [year for year, _path in files]
+        for row in project_rows(table, column_map, path):
+            rows[tuple(row[k] for k in keys)] = row
+    return [rows[key] for key in sorted(rows)], [year for year, _path in files]
+
+
+def bus_stop_rows(table, stops_dir, existing_path):
+    """BusStop rows: every year's stops, the newest year winning per stop."""
+    return union_yearly_rows(
+        table, BUS_STOP_COLUMN_MAP, ("StopNumber",), yearly_stops_files(stops_dir),
+        existing_path, f"Stops-With-Neighborhoods-<Year>.csv in {stops_dir}",
+    )
+
+
+def bus_route_rows(table, routes_dir, existing_path):
+    """BusRoute rows: every year's (route, destination) pairs."""
+    return union_yearly_rows(
+        table, BUS_ROUTE_COLUMN_MAP, ("RouteNumber", "RouteDestination"),
+        yearly_routes_files(routes_dir), existing_path, f"Routes-<Year>.csv in {routes_dir}",
+    )
 
 
 def write_static_tables(
@@ -133,8 +170,9 @@ def write_static_tables(
     neighborhoods_csv=NEIGHBORHOODS_CSV,
     stops_dir=STOPS_DIR,
     output_dir=OUTPUT_DIR,
+    routes_dir=ROUTES_DIR,
 ):
-    """Write Neighborhood.csv and BusStop.csv; return (row counts, stop years)."""
+    """Write Neighborhood, BusStop and BusRoute; return (row counts, years per table)."""
     tables = load_schema(schema_path)
     output_dir = Path(output_dir)
     neighborhoods_csv = Path(neighborhoods_csv)
@@ -152,9 +190,15 @@ def write_static_tables(
     bus_stop = tables["BusStop"]
     check_mapping(bus_stop, BUS_STOP_COLUMN_MAP)
     bus_stop_path = output_dir / single_filename("BusStop")
-    rows, years = bus_stop_rows(bus_stop, stops_dir, bus_stop_path)
+    rows, stop_years = bus_stop_rows(bus_stop, stops_dir, bus_stop_path)
     counts["BusStop"] = write_table_csv(bus_stop_path, bus_stop.csv_columns, rows)
-    return counts, years
+
+    bus_route = tables["BusRoute"]
+    check_mapping(bus_route, BUS_ROUTE_COLUMN_MAP)
+    bus_route_path = output_dir / single_filename("BusRoute")
+    rows, route_years = bus_route_rows(bus_route, routes_dir, bus_route_path)
+    counts["BusRoute"] = write_table_csv(bus_route_path, bus_route.csv_columns, rows)
+    return counts, {"stops": stop_years, "routes": route_years}
 
 
 def main(args=None):
@@ -168,7 +212,8 @@ def main(args=None):
     report_success(
         "Database Static Writer",
         ", ".join(f"{single_filename(t)} ({n} rows)" for t, n in counts.items())
-        + f" were written successfully (stops of {', '.join(map(str, years))}).",
+        + f" were written successfully (stops of {', '.join(map(str, years['stops']))}; "
+        + f"routes of {', '.join(map(str, years['routes']))}).",
     )
 
 

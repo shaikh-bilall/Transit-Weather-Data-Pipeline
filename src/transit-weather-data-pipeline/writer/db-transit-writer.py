@@ -1,21 +1,26 @@
-"""Write one month of Performance, and extend BusRoute and StoppedAt, in data/db/.
+"""Write one month of Performance, and extend StoppedAt, in data/db/.
 
 Streams data/processed/transit/Transit-<Month>-<YYYY>.csv into
-data/db/Performance-YYYY-MM.csv, one row per source row. Source rows that differ
-only in Row ID are identical in Performance; the database project drops those
-duplicates when it loads them.
+data/db/Performance-YYYY-MM.csv. Each row's (Route Number, Route Destination)
+is matched to a BusRoute destination of the same route, from the academic
+year's data/processed/routes/Routes-<Year>.csv (utils.match_destination): an
+exact match, or else exactly one partial match. A matched row is written with
+the BusRoute destination; a row that matches no destination, or several, or
+whose route isn't in BusRoute, is discarded so every foreign key holds.
 
-BusRoute is the month's distinct (route, destination) pairs, named from the
-academic year's data/processed/routes/Routes-<Year>.csv: its Route Long Name,
-or its Route Number when the long name is empty (BLUE). StoppedAt is the month's
-distinct (route, destination, stop). Both are merged into data/db/, keeping the
-rows of every month already written, and the month's (route, destination, stop)
-list is kept in data/staging/db/Route-Stops-YYYY-MM.csv for route resolution.
+Every source (route, destination) pair, the destination it was matched to, the
+rule and its row count are kept in data/staging/db/Performance-Destinations-
+YYYY-MM.csv. StoppedAt is the matched rows' distinct (route, destination, stop),
+merged into data/db/StoppedAt.csv with the rows of every month already written.
+
+Source rows that differ only in Row ID are identical in Performance; the
+database project drops those duplicates when it loads them.
 """
 
 import argparse
 import csv
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -33,13 +38,16 @@ from db_contract import (
 from utils import (
     DB_DIRS,
     DB_SCHEMA_SQL,
+    DESTINATION_KEPT,
     MONTH_FULL,
     ROUTES_DIRS,
-    academic_year_of,
-    routes_filename,
     TRANSIT_DIRS,
+    academic_year_of,
+    load_route_destinations,
+    match_route_destination,
     report_failure,
     report_success,
+    routes_filename,
 )
 
 INPUT_DIR = TRANSIT_DIRS["processed"]
@@ -61,8 +69,6 @@ SOURCE_COLUMNS = (
     TIME_COLUMN,
     DEVIATION_COLUMN,
 )
-ROUTE_ID_COLUMN = "Route Number"
-ROUTE_LONG_NAME_COLUMN = "Route Long Name"
 
 PERFORMANCE_COLUMNS = (
     "RouteNumber",
@@ -73,14 +79,13 @@ PERFORMANCE_COLUMNS = (
     "ScheduledTime",
     "Deviation",
 )
-BUS_ROUTE_COLUMNS = ("RouteNumber", "RouteDestination", "RouteName")
 STOPPED_AT_COLUMNS = ("RouteNumber", "RouteDestination", "StopNumber")
-ROUTE_STOPS_COLUMNS = STOPPED_AT_COLUMNS
+DESTINATIONS_COLUMNS = ("RouteNumber", "SourceDestination", "RouteDestination", "Match", "Rows")
 
 
 def parse_args(args=None):
     parser = argparse.ArgumentParser(
-        description="Write one month of Performance and extend BusRoute/StoppedAt in data/db/."
+        description="Write one month of Performance and extend StoppedAt in data/db/."
     )
     parser.add_argument("--year", type=int, required=True, help="Calendar year")
     parser.add_argument(
@@ -94,40 +99,51 @@ def input_filename(year, month):
     return f"Transit-{MONTH_FULL[month]}-{year}.csv"
 
 
-def route_stops_filename(year, month):
-    return f"Route-Stops-{year:04d}-{month:02d}.csv"
+def destinations_filename(year, month):
+    return f"Performance-Destinations-{year:04d}-{month:02d}.csv"
 
 
 def check_tables(tables):
     """Fail if schema.sql no longer matches what this writer produces."""
     check_mapping(tables["Performance"], PERFORMANCE_COLUMNS)
-    check_mapping(tables["BusRoute"], BUS_ROUTE_COLUMNS)
     check_mapping(tables["StoppedAt"], STOPPED_AT_COLUMNS)
 
 
-def load_route_names(routes_csv):
-    """Return {Route Number: Route Long Name} from the processed GTFS routes."""
-    routes_csv = Path(routes_csv)
-    if not routes_csv.is_file():
-        raise FileNotFoundError(f"Routes input file not found: {routes_csv}.")
-    with open(routes_csv, "r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        missing = [
-            c for c in (ROUTE_ID_COLUMN, ROUTE_LONG_NAME_COLUMN)
-            if c not in (reader.fieldnames or [])
+class DestinationMatcher:
+    """Matches each distinct (route, destination) once and counts its rows."""
+
+    def __init__(self, destinations_by_route):
+        self.destinations_by_route = destinations_by_route
+        self.results = {}
+        self.rows = Counter()
+
+    def match(self, route_number, destination):
+        key = (route_number, destination)
+        result = self.results.get(key)
+        if result is None:
+            result = match_route_destination(route_number, destination, self.destinations_by_route)
+            self.results[key] = result
+        self.rows[key] += 1
+        return result
+
+    def report_rows(self):
+        return [
+            (route, source, matched or "", rule, self.rows[(route, source)])
+            for (route, source), (rule, matched) in sorted(self.results.items())
         ]
-        if missing:
-            raise ValueError(f"{routes_csv.name} is missing columns: {missing}.")
-        # A route without a long name (BLUE) is named by its Route Number (the
-        # GTFS route_id, which in Winnipeg Transit's GTFS is its short name).
-        return {
-            row[ROUTE_ID_COLUMN]: row[ROUTE_LONG_NAME_COLUMN].strip() or row[ROUTE_ID_COLUMN]
-            for row in reader
-        }
+
+    def discarded(self):
+        """Return [(route, destination, rule, rows)] of the discarded pairs, most rows first."""
+        found = [
+            (route, source, rule, self.rows[(route, source)])
+            for (route, source), (rule, _matched) in self.results.items()
+            if rule not in DESTINATION_KEPT
+        ]
+        return sorted(found, key=lambda item: (-item[3], item[:3]))
 
 
-def iter_performance(input_path, year, month, route_stops, stats):
-    """Yield the month's Performance rows, one per source row."""
+def iter_performance(input_path, year, month, matcher, stopped_at, stats):
+    """Yield the month's Performance rows whose route and destination match BusRoute."""
     month_prefix = f"{year:04d}-{month:02d}-"
     with open(
         input_path, "r", encoding="utf-8-sig", newline="", buffering=1024 * 1024
@@ -158,9 +174,12 @@ def iter_performance(input_path, year, month, route_stops, stats):
                 )
             scheduled_time = normalize_time(row[time_index])
             route_number = row[route_index]
-            destination = row[destination_index]
+            rule, destination = matcher.match(route_number, row[destination_index])
+            if rule not in DESTINATION_KEPT:
+                stats["discarded"] += 1
+                continue
             stop_number = row[stop_index]
-            route_stops.add((route_number, destination, stop_number))
+            stopped_at.add((route_number, destination, stop_number))
             stats["written"] += 1
             yield (
                 route_number,
@@ -188,34 +207,11 @@ def read_existing(path, columns):
     return {tuple(row) for _line, row in read_table_rows(path)}
 
 
-def merge_routes(output_dir, route_stops, route_names):
-    """Extend BusRoute.csv and StoppedAt.csv.
-
-    Returns (route numbers with no name in the routes file, name conflicts, counts).
-    """
-    output_dir = Path(output_dir)
-    bus_route_path = output_dir / single_filename("BusRoute")
-    stopped_at_path = output_dir / single_filename("StoppedAt")
-
-    pairs = {(r, d) for r, d, _s in route_stops}
-    unnamed = sorted({r for r, _d in pairs if not route_names.get(r, "").strip()})
-    routes = read_existing(bus_route_path, BUS_ROUTE_COLUMNS)
-    # A route missing from the routes file gets an empty RouteName, which the
-    # validator reports as a NOT NULL failure; no name is invented.
-    routes |= {(r, d, route_names.get(r, "")) for r, d in pairs}
-    stopped_at = read_existing(stopped_at_path, STOPPED_AT_COLUMNS)
-    stopped_at |= set(route_stops)
-
-    names = {}
-    for route_number, destination, name in routes:
-        names.setdefault((route_number, destination), set()).add(name)
-    conflicts = {pair: sorted(n) for pair, n in names.items() if len(n) > 1}
-
-    # A pair with two names is written twice; the validator reports it as a
-    # duplicate primary key rather than the writer choosing a name.
-    write_table_csv(bus_route_path, BUS_ROUTE_COLUMNS, sorted(routes))
-    write_table_csv(stopped_at_path, STOPPED_AT_COLUMNS, sorted(stopped_at))
-    return unnamed, conflicts, len(routes), len(stopped_at)
+def merge_stopped_at(output_dir, stopped_at):
+    """Extend StoppedAt.csv; return its row count."""
+    path = Path(output_dir) / single_filename("StoppedAt")
+    rows = read_existing(path, STOPPED_AT_COLUMNS) | set(stopped_at)
+    return write_table_csv(path, STOPPED_AT_COLUMNS, sorted(rows))
 
 
 def write_transit_month(
@@ -231,37 +227,37 @@ def write_transit_month(
     check_tables(load_schema(schema_path))
     if routes_csv is None:
         routes_csv = ROUTES_DIR / routes_filename(academic_year_of(year, month))
-    route_names = load_route_names(routes_csv)
+    matcher = DestinationMatcher(load_route_destinations(routes_csv))
     input_path = Path(input_dir) / input_filename(year, month)
     if not input_path.is_file():
         raise FileNotFoundError(f"Transit input file not found: {input_path}.")
 
-    stats = {"written": 0}
-    route_stops = set()
+    stats = {"written": 0, "discarded": 0}
+    stopped_at = set()
     output_dir = Path(output_dir)
     performance_path = output_dir / shard_filename("Performance", year, month)
     write_table_csv(
         performance_path,
         PERFORMANCE_COLUMNS,
-        iter_performance(input_path, year, month, route_stops, stats),
+        iter_performance(input_path, year, month, matcher, stopped_at, stats),
     )
-    write_table_csv(
-        Path(staging_dir) / route_stops_filename(year, month),
-        ROUTE_STOPS_COLUMNS,
-        sorted(route_stops),
-    )
-    unnamed, conflicts, route_count, stopped_at_count = merge_routes(
-        output_dir, route_stops, route_names
-    )
+    destinations_path = Path(staging_dir) / destinations_filename(year, month)
+    write_table_csv(destinations_path, DESTINATIONS_COLUMNS, matcher.report_rows())
     stats.update(
         file=performance_path.name,
         routes_file=Path(routes_csv).name,
-        unnamed=unnamed,
-        conflicts=conflicts,
-        routes=route_count,
-        stopped_at=stopped_at_count,
+        destinations_file=destinations_path.name,
+        discarded_pairs=matcher.discarded(),
+        stopped_at=merge_stopped_at(output_dir, stopped_at),
     )
     return stats
+
+
+def describe_discarded(discarded, limit=10):
+    parts = [f"{route} {destination!r} x{rows} ({rule})" for route, destination, rule, rows in discarded[:limit]]
+    if len(discarded) > limit:
+        parts.append(f"{len(discarded) - limit} more pair(s)")
+    return "; ".join(parts)
 
 
 def main(args=None):
@@ -273,27 +269,16 @@ def main(args=None):
         sys.exit(1)
 
     summary = (
-        f"{stats['file']} ({stats['written']} rows), BusRoute.csv "
-        f"({stats['routes']} rows), StoppedAt.csv ({stats['stopped_at']} rows)"
+        f"{stats['file']} ({stats['written']} rows) and StoppedAt.csv "
+        f"({stats['stopped_at']} rows) were written successfully"
     )
-    problems = []
-    if stats["unnamed"]:
-        problems.append(
-            f"route numbers with no Route Long Name in {stats['routes_file']}: "
-            + ", ".join(stats["unnamed"])
+    if stats["discarded"]:
+        summary += (
+            f"; {stats['discarded']} row(s) whose destination matches no single "
+            f"{stats['routes_file']} destination were discarded: "
+            f"{describe_discarded(stats['discarded_pairs'])} (see {stats['destinations_file']})"
         )
-    if stats["conflicts"]:
-        problems.append(
-            "route/destination pairs with more than one RouteName: "
-            + "; ".join(
-                f"{r} {d!r}: {names}" for (r, d), names in sorted(stats["conflicts"].items())
-            )
-        )
-    if problems:
-        report_failure("Database Transit Writer", f"{summary}: {'; '.join(problems)}.")
-        sys.exit(1)
-
-    report_success("Database Transit Writer", f"{summary} were written successfully.")
+    report_success("Database Transit Writer", summary + ".")
 
 
 if __name__ == "__main__":

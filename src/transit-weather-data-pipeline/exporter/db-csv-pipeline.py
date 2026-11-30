@@ -4,9 +4,8 @@
 Runs after the static, transit, weather and pass-up exporters, from their
 data/processed/ outputs:
 
-1. Neighborhood.csv and BusStop.csv (static);
-2. each month's TimeAndWeather and Performance shards, extending BusRoute.csv
-   and StoppedAt.csv;
+1. Neighborhood.csv, BusStop.csv and BusRoute.csv (static and per-year GTFS);
+2. each month's TimeAndWeather and Performance shards, extending StoppedAt.csv;
 3. each month's pass-up route resolution, then its PassUp shard.
 """
 
@@ -35,11 +34,6 @@ from utils import (
     report_success,
     require_file,
 )
-
-# passup-route-normalizer.py: the output was written, but some labels remain
-# unresolved. The PassUp shard is still written so the validator reports them.
-UNRESOLVED_EXIT_CODE = 2
-
 
 def parse_args(args=None):
     """Parse the starting year of the academic year."""
@@ -85,38 +79,30 @@ def main(args=None):
     if run_script(STATIC_WRITER, [], "Database static tables") != 0:
         failures.append("Database static tables")
 
-    transit_written = True
     for month_year, month in months:
         period = f"{month_year}-{month:02d}"
         if run_script(WEATHER_WRITER, month_arguments(month_year, month), "Weather") != 0:
             failures.append(f"TimeAndWeather {period}")
         if run_script(TRANSIT_WRITER, month_arguments(month_year, month), "Transit") != 0:
             failures.append(f"Performance {period}")
-            transit_written = False
 
-    # Route resolution needs every month's routes and stops of the year.
-    if not transit_written:
-        failures.append("PassUp shards skipped: Performance is incomplete")
-    else:
-        for month_year, month in months:
-            period = f"{month_year}-{month:02d}"
-            status = run_script(
-                ROUTE_NORMALIZER, month_arguments(month_year, month), "Route resolution"
-            )
-            if status not in (0, UNRESOLVED_EXIT_CODE):
-                failures.append(f"Pass-up route resolution {period}")
-                continue
-            if status == UNRESOLVED_EXIT_CODE:
-                failures.append(f"Pass-up route resolution {period} (unresolved labels)")
-            resolved = (
-                PASSUP_DIRS["processed"]
-                / f"PassUp-{MONTH_ABBR[month]}-{month_year}-Route-Resolved.csv"
-            )
-            if not require_file(resolved, "Pass-up route normalizer output"):
-                failures.append(missing_file_error(resolved))
-                continue
-            if run_script(PASSUP_WRITER, month_arguments(month_year, month), "PassUp") != 0:
-                failures.append(f"PassUp {period}")
+    # Route resolution matches against the year's processed routes (BusRoute).
+    for month_year, month in months:
+        period = f"{month_year}-{month:02d}"
+        if run_script(
+            ROUTE_NORMALIZER, month_arguments(month_year, month), "Route resolution"
+        ) != 0:
+            failures.append(f"Pass-up route resolution {period}")
+            continue
+        resolved = (
+            PASSUP_DIRS["processed"]
+            / f"PassUp-{MONTH_ABBR[month]}-{month_year}-Route-Resolved.csv"
+        )
+        if not require_file(resolved, "Pass-up route normalizer output"):
+            failures.append(missing_file_error(resolved))
+            continue
+        if run_script(PASSUP_WRITER, month_arguments(month_year, month), "PassUp") != 0:
+            failures.append(f"PassUp {period}")
 
     if failures:
         report_failure(

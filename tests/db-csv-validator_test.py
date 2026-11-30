@@ -135,25 +135,25 @@ class TestDbCsvValidator(TestCase):
         self.assertError("TimeAndWeather-2023-09.csv", "not in schema.sql", "Visibility")
 
     def test_missing_column(self):
-        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination"], [["11", "Polo Park"]])
-        self.assertError("BusRoute.csv", "missing", "RouteName")
+        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber"], [["11"]])
+        self.assertError("BusRoute.csv", "missing", "RouteDestination")
 
     def test_header_is_case_sensitive(self):
-        write_csv(self.db_dir / "BusRoute.csv", ["routenumber", "RouteDestination", "RouteName"], [["11", "Polo Park", "x"]])
+        write_csv(self.db_dir / "BusRoute.csv", ["routenumber", "RouteDestination"], [["11", "Polo Park"]])
         self.assertError("BusRoute.csv", "not in schema.sql")
 
     def test_column_order_may_differ(self):
-        write_csv(self.db_dir / "BusRoute.csv", ["RouteName", "RouteNumber", "RouteDestination"],
-                  [["Portage-Kildonan", "11", "Polo Park"], ["BLUE", "BLUE", "Downtown"]])
+        write_csv(self.db_dir / "BusRoute.csv", ["RouteDestination", "RouteNumber"],
+                  [["Polo Park", "11"], ["Downtown", "BLUE"]])
         self.assertEqual(self.validate()[0], [])
 
     def test_wrong_field_count(self):
         path = self.db_dir / "BusRoute.csv"
-        path.write_text(path.read_text(encoding="utf-8") + "12,Extra\n", encoding="utf-8")
-        self.assertError("BusRoute.csv line 4", "fields instead of 3")
+        path.write_text(path.read_text(encoding="utf-8") + "12,Extra,Field\n", encoding="utf-8", newline="")
+        self.assertError("BusRoute.csv line 4", "fields instead of 2")
 
     def test_header_only_file(self):
-        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination", "RouteName"], [])
+        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination"], [])
         self.assertError("BusRoute.csv", "no data rows")
 
     # ------------------------------------------------------- values
@@ -180,13 +180,13 @@ class TestDbCsvValidator(TestCase):
         self.assertError("TimeAndWeather-2023-09.csv", "Temperature is not a finite decimal")
 
     def test_varchar_too_long(self):
-        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination", "RouteName"],
-                  [["11", "Polo Park", "Portage-Kildonan"], ["BLUE", "Downtown", "x" * 101]])
-        self.assertError("BusRoute.csv", "RouteName is longer than VARCHAR(100)")
+        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination"],
+                  [["11", "Polo Park"], ["BLUE", "Downtown"], ["12", "x" * 101]])
+        self.assertError("BusRoute.csv", "RouteDestination is longer than VARCHAR(100)")
 
     def test_trailing_whitespace(self):
-        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination", "RouteName"],
-                  [["11", "Polo Park", "Portage-Kildonan "], ["BLUE", "Downtown", "BLUE"]])
+        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination"],
+                  [["11", "Polo Park"], ["BLUE", "Downtown"], ["12", "Unused "]])
         self.assertError("BusRoute.csv", "leading or trailing whitespace")
 
     def test_bus_stop_without_neighborhood(self):
@@ -244,12 +244,15 @@ class TestDbCsvValidator(TestCase):
         self.write_passups([[5, "Full Bus Pass-Up", "2022-09-01", "08:20:00", "08:00:00", "-97.14", "49.89", "", "", ""]], "2022-09")
         self.assertError("PassUp-2023-11.csv", "repeats a primary key (PassUpID)")
 
-    def test_route_with_two_names_is_a_duplicate_key(self):
-        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination", "RouteName"], [
-            ["11", "Polo Park", "Portage-Kildonan"], ["11", "Polo Park", "Portage"], ["BLUE", "Downtown", "BLUE"],
+    def test_repeated_route_destination_is_an_exact_duplicate_note(self):
+        # BusRoute is all key: a repeated pair is an exact duplicate, which the
+        # database drops on load, so it is noted rather than an error.
+        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination"], [
+            ["11", "Polo Park"], ["11", "Polo Park"], ["BLUE", "Downtown"],
         ])
-        message = self.assertError("BusRoute.csv line 3", "repeats a primary key")
-        self.assertIn("11/Polo Park", message)
+        errors, notes = self.validate()
+        self.assertEqual(errors, [])
+        self.assertTrue(any("BusRoute.csv" in note for note in notes))
 
     def test_unique_neighborhood_id(self):
         write_csv(self.db_dir / "Neighborhood.csv", ["Name", "NeighborhoodID", "Polygon"],
@@ -332,8 +335,8 @@ class TestDbCsvValidator(TestCase):
             ["01002", "Westbound Portage at Arlington", "49.88", "-97.17", "Wolseley"],
             ["10003", "Unused stop", "49.88", "-97.17", "Wolseley"],
         ])
-        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination", "RouteName"], [
-            ["11", "Polo Park", "Portage-Kildonan"], ["BLUE", "Downtown", "BLUE"], ["12", "Unused", "Twelve"],
+        write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination"], [
+            ["11", "Polo Park"], ["BLUE", "Downtown"], ["12", "Unused"],
         ])
         self.assertEqual(self.validate(), ([], []))
 
