@@ -6,6 +6,10 @@ several years' GTFS archives takes the newest year's row. BusRoute is the union
 of every academic year's (Route Number, Route Destination) pairs
 (data/processed/routes/Routes-<Year>.csv). Rows already in data/db/ that no
 present year lists are kept, so adding a year never drops another year's rows.
+
+Every table is written in schema order and its rows are checked against the
+foreign keys of schema.sql (db_contract.ForeignKeyFilter): a BusStop whose
+neighborhood isn't in Neighborhood, or that has none, is dropped.
 """
 
 import argparse
@@ -19,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from db_contract import (
     as_float_field,
     check_mapping,
+    foreign_key_filter,
     load_schema,
     read_table_rows,
     single_filename,
@@ -172,48 +177,58 @@ def write_static_tables(
     output_dir=OUTPUT_DIR,
     routes_dir=ROUTES_DIR,
 ):
-    """Write Neighborhood, BusStop and BusRoute; return (row counts, years per table)."""
+    """Write Neighborhood, BusStop and BusRoute.
+
+    Return (row counts, years per table, {table: ForeignKeyFilter}).
+    """
     tables = load_schema(schema_path)
     output_dir = Path(output_dir)
     neighborhoods_csv = Path(neighborhoods_csv)
     if not neighborhoods_csv.is_file():
         raise FileNotFoundError(f"Neighborhood source file not found: {neighborhoods_csv}.")
 
-    counts = {}
     neighborhood = tables["Neighborhood"]
-    counts["Neighborhood"] = write_table_csv(
-        output_dir / single_filename("Neighborhood"),
-        neighborhood.csv_columns,
-        project_rows(neighborhood, NEIGHBORHOOD_COLUMN_MAP, neighborhoods_csv),
-    )
-
     bus_stop = tables["BusStop"]
-    check_mapping(bus_stop, BUS_STOP_COLUMN_MAP)
-    bus_stop_path = output_dir / single_filename("BusStop")
-    rows, stop_years = bus_stop_rows(bus_stop, stops_dir, bus_stop_path)
-    counts["BusStop"] = write_table_csv(bus_stop_path, bus_stop.csv_columns, rows)
-
     bus_route = tables["BusRoute"]
+    check_mapping(bus_stop, BUS_STOP_COLUMN_MAP)
     check_mapping(bus_route, BUS_ROUTE_COLUMN_MAP)
+    bus_stop_path = output_dir / single_filename("BusStop")
     bus_route_path = output_dir / single_filename("BusRoute")
-    rows, route_years = bus_route_rows(bus_route, routes_dir, bus_route_path)
-    counts["BusRoute"] = write_table_csv(bus_route_path, bus_route.csv_columns, rows)
-    return counts, {"stops": stop_years, "routes": route_years}
+    stops, stop_years = bus_stop_rows(bus_stop, stops_dir, bus_stop_path)
+    routes, route_years = bus_route_rows(bus_route, routes_dir, bus_route_path)
+    sources = {
+        "Neighborhood": project_rows(neighborhood, NEIGHBORHOOD_COLUMN_MAP, neighborhoods_csv),
+        "BusStop": stops,
+        "BusRoute": routes,
+    }
+
+    counts, filters = {}, {}
+    for name in [n for n in tables if n in sources]:  # schema order: parents first
+        filters[name] = foreign_key_filter(tables, name, output_dir)
+        counts[name] = write_table_csv(
+            output_dir / single_filename(name),
+            tables[name].csv_columns,
+            filters[name].filter(sources[name]),
+        )
+    return counts, {"stops": stop_years, "routes": route_years}, filters
 
 
 def main(args=None):
     config = parse_args(args)
     try:
-        counts, years = write_static_tables(schema_path=config.schema)
+        counts, years, filters = write_static_tables(schema_path=config.schema)
     except (OSError, ValueError, KeyError, csv.Error) as error:
         report_failure("Database Static Writer", error)
         sys.exit(1)
 
+    dropped = "".join(
+        f" {name}: dropped {f.describe()}." for name, f in filters.items() if f.dropped_rows
+    )
     report_success(
         "Database Static Writer",
         ", ".join(f"{single_filename(t)} ({n} rows)" for t, n in counts.items())
         + f" were written successfully (stops of {', '.join(map(str, years['stops']))}; "
-        + f"routes of {', '.join(map(str, years['routes']))}).",
+        + f"routes of {', '.join(map(str, years['routes']))}).{dropped}",
     )
 
 

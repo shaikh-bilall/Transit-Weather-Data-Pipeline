@@ -6,12 +6,18 @@ is matched to a BusRoute destination of the same route, from the academic
 year's data/processed/routes/Routes-<Year>.csv (utils.match_destination): an
 exact match, or else exactly one partial match. A matched row is written with
 the BusRoute destination; a row that matches no destination, or several, or
-whose route isn't in BusRoute, is discarded so every foreign key holds.
+whose route isn't in BusRoute, is discarded.
+
+A matched row is then checked against every other foreign key of schema.sql
+(db_contract.ForeignKeyFilter): its stop must be in data/db/BusStop.csv and its
+hour in the month's data/db/TimeAndWeather shard, so both are written first.
+A row that fails a key is dropped.
 
 Every source (route, destination) pair, the destination it was matched to, the
 rule and its row count are kept in data/staging/db/Performance-Destinations-
-YYYY-MM.csv. StoppedAt is the matched rows' distinct (route, destination, stop),
-merged into data/db/StoppedAt.csv with the rows of every month already written.
+YYYY-MM.csv. StoppedAt is the kept rows' distinct (route, destination, stop), merged into
+data/db/StoppedAt.csv with the rows of every month already written. The merged
+rows are checked against StoppedAt's own foreign keys too.
 
 Source rows that differ only in Row ID are identical in Performance; the
 database project drops those duplicates when it loads them.
@@ -27,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from db_contract import (
     check_mapping,
+    foreign_key_filter,
     hour_of,
     load_schema,
     normalize_time,
@@ -142,8 +149,8 @@ class DestinationMatcher:
         return sorted(found, key=lambda item: (-item[3], item[:3]))
 
 
-def iter_performance(input_path, year, month, matcher, stopped_at, stats):
-    """Yield the month's Performance rows whose route and destination match BusRoute."""
+def iter_performance(input_path, year, month, matcher, fk_filter, stopped_at, stats):
+    """Yield the month's Performance rows that match BusRoute and pass ``fk_filter``."""
     month_prefix = f"{year:04d}-{month:02d}-"
     with open(
         input_path, "r", encoding="utf-8-sig", newline="", buffering=1024 * 1024
@@ -179,9 +186,7 @@ def iter_performance(input_path, year, month, matcher, stopped_at, stats):
                 stats["discarded"] += 1
                 continue
             stop_number = row[stop_index]
-            stopped_at.add((route_number, destination, stop_number))
-            stats["written"] += 1
-            yield (
+            performance = (
                 route_number,
                 destination,
                 stop_number,
@@ -190,6 +195,11 @@ def iter_performance(input_path, year, month, matcher, stopped_at, stats):
                 scheduled_time,
                 row[deviation_index],
             )
+            if not fk_filter.keep(performance):
+                continue
+            stopped_at.add((route_number, destination, stop_number))
+            stats["written"] += 1
+            yield performance
 
 
 def read_existing(path, columns):
@@ -207,11 +217,11 @@ def read_existing(path, columns):
     return {tuple(row) for _line, row in read_table_rows(path)}
 
 
-def merge_stopped_at(output_dir, stopped_at):
-    """Extend StoppedAt.csv; return its row count."""
+def merge_stopped_at(output_dir, stopped_at, fk_filter):
+    """Extend StoppedAt.csv with the rows that pass ``fk_filter``; return its row count."""
     path = Path(output_dir) / single_filename("StoppedAt")
     rows = read_existing(path, STOPPED_AT_COLUMNS) | set(stopped_at)
-    return write_table_csv(path, STOPPED_AT_COLUMNS, sorted(rows))
+    return write_table_csv(path, STOPPED_AT_COLUMNS, fk_filter.filter(sorted(rows)))
 
 
 def write_transit_month(
@@ -224,7 +234,14 @@ def write_transit_month(
     routes_csv=None,
 ):
     """Write one month; return a summary dict."""
-    check_tables(load_schema(schema_path))
+    tables = load_schema(schema_path)
+    check_tables(tables)
+    output_dir = Path(output_dir)
+    # StoppedAt is built from the kept Performance rows, so that key holds by construction.
+    performance_filter = foreign_key_filter(
+        tables, "Performance", output_dir, year, month, derived=("StoppedAt",)
+    )
+    stopped_at_filter = foreign_key_filter(tables, "StoppedAt", output_dir)
     if routes_csv is None:
         routes_csv = ROUTES_DIR / routes_filename(academic_year_of(year, month))
     matcher = DestinationMatcher(load_route_destinations(routes_csv))
@@ -234,12 +251,13 @@ def write_transit_month(
 
     stats = {"written": 0, "discarded": 0}
     stopped_at = set()
-    output_dir = Path(output_dir)
     performance_path = output_dir / shard_filename("Performance", year, month)
     write_table_csv(
         performance_path,
         PERFORMANCE_COLUMNS,
-        iter_performance(input_path, year, month, matcher, stopped_at, stats),
+        iter_performance(
+            input_path, year, month, matcher, performance_filter, stopped_at, stats
+        ),
     )
     destinations_path = Path(staging_dir) / destinations_filename(year, month)
     write_table_csv(destinations_path, DESTINATIONS_COLUMNS, matcher.report_rows())
@@ -248,7 +266,10 @@ def write_transit_month(
         routes_file=Path(routes_csv).name,
         destinations_file=destinations_path.name,
         discarded_pairs=matcher.discarded(),
-        stopped_at=merge_stopped_at(output_dir, stopped_at),
+        stopped_at=merge_stopped_at(output_dir, stopped_at, stopped_at_filter),
+        fk_dropped=performance_filter.dropped_rows,
+        fk_dropped_detail=performance_filter.describe(),
+        stopped_at_dropped=stopped_at_filter.describe(),
     )
     return stats
 
@@ -278,6 +299,13 @@ def main(args=None):
             f"{stats['routes_file']} destination were discarded: "
             f"{describe_discarded(stats['discarded_pairs'])} (see {stats['destinations_file']})"
         )
+    if stats.get("fk_dropped"):
+        summary += (
+            f"; {stats['fk_dropped']} matched row(s) failing a foreign key were dropped: "
+            f"{stats['fk_dropped_detail']}"
+        )
+    if stats.get("stopped_at_dropped"):
+        summary += f"; StoppedAt dropped {stats['stopped_at_dropped']}"
     report_success("Database Transit Writer", summary + ".")
 
 

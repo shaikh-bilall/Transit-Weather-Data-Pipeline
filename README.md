@@ -40,7 +40,7 @@ For downloads or validation, enter the requested year range in `yyyy-yyyy` forma
 
 ### Deleting unused data
 
-Only `data/processed/` and `data/db/` are needed once the downloads are complete. To free disk space, type `delete` at the menu: it deletes everything else under `data/`, for every year. That includes the raw downloads in `data/raw/` and the intermediate files in `data/staging/`. It does not ask for a year range, and it does not check that the data was validated first. Delete at your own risk: the deleted files cannot be recovered. It is recommended to validate once after the downloads and before deleting. Downloading a year again afterwards fetches and stages all of its files again, because there are no raw or staging files left to reuse.
+Only `data/processed/` and `data/db/` are needed once the downloads are complete. To free disk space, type `delete` at the menu: it deletes everything else under `data/`, for every year. That includes the raw downloads in `data/raw/` and the intermediate files in `data/staging/`. It does not ask for a year range, and it does not check that the data was validated first. Delete at your own risk: the deleted files cannot be recovered. It is recommended to validate once after the downloads and before deleting. Downloading a year again fetches and stages all of its files, because there are no raw or staging files left to reuse.
 
 ## Data and external services
 

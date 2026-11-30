@@ -15,6 +15,7 @@ import math
 import os
 import re
 import sqlite3
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -328,6 +329,129 @@ def check_mapping(table: Table, columns) -> None:
             f"The {table.name} writer produces {sorted(columns)}, but schema.sql "
             f"declares {expected}. Update the writer for the new schema."
         )
+
+
+# --------------------------------------------------------------------------- foreign keys
+
+
+class ForeignKeyFilter:
+    """Drop the rows whose foreign keys reference no row in data/db/.
+
+    Every foreign key that schema.sql declares on ``table`` is checked, except:
+    keys to database-owned tables, and keys to the ``derived`` tables, which the
+    writer builds from the very rows it keeps (Performance -> StoppedAt). Rows are
+    in ``table.csv_columns`` order. A key with an empty part is NULL. SQL doesn't
+    check a NULL key, so the row is kept, unless one of the key's columns is
+    NOT NULL: then the row can never match and is dropped.
+
+    Rows are matched against the referenced tables' data/db/ files, so those
+    tables must be written first (see ``load_references``).
+    """
+
+    def __init__(self, table: Table, references, derived=()):
+        positions = {name: index for index, name in enumerate(table.csv_columns)}
+        self.checks = [
+            (
+                fk,
+                [positions[c] for c in fk.columns],
+                any(table.column(c).not_null for c in fk.columns),
+                references[fk],
+            )
+            for fk in checked_foreign_keys(table, derived)
+        ]
+        self.dropped = Counter()  # (foreign key, key values) -> rows dropped
+
+    def keep(self, row) -> bool:
+        for fk, positions, required, keys in self.checks:
+            values = tuple(row[p] for p in positions)
+            if "" in values:
+                if not required:
+                    continue
+            elif values in keys:
+                continue
+            self.dropped[(fk, values)] += 1
+            return False
+        return True
+
+    def filter(self, rows):
+        for row in rows:
+            if self.keep(row):
+                yield row
+
+    @property
+    def dropped_rows(self) -> int:
+        return sum(self.dropped.values())
+
+    def describe(self, limit=5) -> str:
+        """Summarize the dropped rows per foreign key, most frequent values first."""
+        by_key = {}
+        for (fk, values), rows in self.dropped.items():
+            by_key.setdefault(fk, []).append((rows, values))
+        parts = []
+        for fk, found in by_key.items():
+            found.sort(key=lambda item: (-item[0], item[1]))
+            shown = ", ".join(
+                f"{'/'.join(v or 'NULL' for v in values)} x{rows}"
+                for rows, values in found[:limit]
+            )
+            if len(found) > limit:
+                shown += f", {len(found) - limit} more"
+            parts.append(
+                f"({', '.join(fk.columns)}) not in {fk.table}: "
+                f"{sum(rows for rows, _ in found)} row(s) [{shown}]"
+            )
+        return "; ".join(parts)
+
+
+def checked_foreign_keys(table: Table, derived=()):
+    """The foreign keys of ``table`` that the pipeline checks against data/db/."""
+    return [
+        fk
+        for fk in table.foreign_keys
+        if fk.table not in DATABASE_OWNED_TABLES and fk.table not in derived
+    ]
+
+
+def load_references(tables, table: Table, output_dir, year=None, month=None, derived=()):
+    """Read the referenced key values of every checked foreign key of ``table``.
+
+    A sharded referenced table is read from its (``year``, ``month``) shard
+    only. That is enough because the sharded tables are split by Date, and Date
+    is part of every key that references them. A missing referenced file is an
+    error: rows aren't dropped because a parent table wasn't written.
+    """
+    output_dir = Path(output_dir)
+    references = {}
+    for fk in checked_foreign_keys(table, derived):
+        parent = tables[fk.table]
+        if parent.sharded:
+            if year is None or month is None:
+                raise ValueError(f"{table.name} references the sharded {parent.name} without a month.")
+            path = output_dir / shard_filename(parent.name, year, month)
+        else:
+            path = output_dir / single_filename(parent.name)
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"{path.name} not found: {parent.name} must be written before {table.name}."
+            )
+        with open(path, "r", encoding=CSV_ENCODING, newline="") as handle:
+            header = next(csv.reader(handle), None) or []
+        missing = [c for c in fk.referenced_columns if c not in header]
+        if missing:
+            raise ValueError(f"{path.name} is missing columns: {missing}.")
+        positions = [header.index(c) for c in fk.referenced_columns]
+        references[fk] = {
+            tuple(row[p] for p in positions) for _line, row in read_table_rows(path)
+        }
+    return references
+
+
+def foreign_key_filter(tables, table_name, output_dir, year=None, month=None, derived=()):
+    """A ForeignKeyFilter for ``table_name`` against the data/db/ files in ``output_dir``."""
+    table = tables[table_name]
+    return ForeignKeyFilter(
+        table, load_references(tables, table, output_dir, year, month, derived), derived
+    )
 
 
 def normalize_time(text: str) -> str:
