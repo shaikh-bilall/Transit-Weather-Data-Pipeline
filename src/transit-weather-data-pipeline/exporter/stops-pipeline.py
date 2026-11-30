@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Download an academic year's GTFS stops and match them to neighborhoods.
+"""Download, clean and merge an academic year's GTFS stops.
+
+1. stops-download.py downloads the year's GTFS archives (data/raw/gtfs/);
+2. stops-cleaner.py unions their stops (data/staging/stops/Stops-<Year>.csv);
+3. stop-neighborhood-merger.py matches them to neighborhoods
+   (data/processed/stops/Stops-With-Neighborhoods-<Year>.csv).
 
 Runs after the static exporter, which downloads the neighborhoods.
 """
@@ -13,6 +18,7 @@ PIPELINE_DIR = Path(__file__).resolve().parent
 PACKAGE_DIR = PIPELINE_DIR.parent
 PROJECT_ROOT = PACKAGE_DIR.parent.parent
 STOPS_DOWNLOADER = PACKAGE_DIR / "downloader" / "stops-download.py"
+STOPS_CLEANER = PACKAGE_DIR / "cleaner" / "stops-cleaner.py"
 STOP_NEIGHBORHOOD_MERGER = PACKAGE_DIR / "merger" / "stop-neighborhood-merger.py"
 sys.path.insert(0, str(PACKAGE_DIR))
 
@@ -45,7 +51,7 @@ def parse_args(args=None):
 
 
 def run_script(script, arguments, label):
-    """Run one downloader or merger and return its exit code."""
+    """Run one downloader, cleaner or merger and return its exit code."""
     command = [sys.executable, str(script), *arguments]
     try:
         result = subprocess.run(command, cwd=PROJECT_ROOT)
@@ -55,7 +61,7 @@ def run_script(script, arguments, label):
 
 
 def main(args=None):
-    """Download the year's stops, then match them to neighborhoods."""
+    """Download, clean, then match the year's stops to neighborhoods."""
     config = parse_args(args)
     year = config.year
     year_arguments = ["--year", str(year)]
@@ -65,18 +71,20 @@ def main(args=None):
     merged_csv = STOPS_DIRS["processed"] / merged_stops_filename(year)
 
     download_label = f"Stops download ({year})"
+    clean_label = f"Stops clean ({year})"
+    merge_label = f"Stop-neighborhood merge ({year})"
     if run_script(STOPS_DOWNLOADER, year_arguments, download_label) != 0:
         failures.append(download_label)
-    elif not require_file(stops_csv, "Stops downloader output"):
+    elif run_script(STOPS_CLEANER, year_arguments, clean_label) != 0:
+        failures.append(clean_label)
+    elif not require_file(stops_csv, "Stops cleaner output"):
         failures.append(missing_file_error(stops_csv))
     elif not require_file(NEIGHBORHOODS_CSV, "Neighborhood downloader output"):
         failures.append(missing_file_error(NEIGHBORHOODS_CSV))
-    else:
-        merge_label = f"Stop-neighborhood merge ({year})"
-        if run_script(STOP_NEIGHBORHOOD_MERGER, year_arguments, merge_label) != 0:
-            failures.append(merge_label)
-        elif not require_file(merged_csv, "Stop-neighborhood merger output"):
-            failures.append(missing_file_error(merged_csv))
+    elif run_script(STOP_NEIGHBORHOOD_MERGER, year_arguments, merge_label) != 0:
+        failures.append(merge_label)
+    elif not require_file(merged_csv, "Stop-neighborhood merger output"):
+        failures.append(missing_file_error(merged_csv))
 
     if failures:
         report_failure(

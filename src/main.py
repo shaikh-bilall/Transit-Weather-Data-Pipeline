@@ -54,8 +54,8 @@ observations and daily snow-on-ground data for September-April.
 Transit (Winnipeg Open Data) contains monthly on-time performance data.
   Final files: data/processed/transit/Transit-<Month>-<Year>.csv
 
-Stops (Winnipeg Transit GTFS) come from the archive in effect when each academic
-year starts (its Fall schedule), matched to neighborhoods.
+Stops (Winnipeg Transit GTFS) are the union of each academic year's archives
+(previous Summer, Fall and next Summer schedules), matched to neighborhoods.
   Final files: data/processed/stops/Stops-With-Neighborhoods-<Year>.csv
 
 Pass-up data contains transit pass-up information matched to neighborhoods.

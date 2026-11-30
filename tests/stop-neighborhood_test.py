@@ -1,4 +1,4 @@
-"""Tests for matching stops produced by the stops downloader."""
+"""Tests for matching stops produced by the stops cleaner."""
 
 import importlib.util
 import tempfile
@@ -12,8 +12,8 @@ _downloader_file = (
     _project_root
     / "src"
     / "transit-weather-data-pipeline"
-    / "downloader"
-    / "stops-download.py"
+    / "cleaner"
+    / "stops-cleaner.py"
 )
 _neighborhood_file = (
     _project_root
@@ -31,7 +31,7 @@ def _load_module(module_name, file_path):
     return module
 
 
-stops_download = _load_module("stops_download_for_neighborhood_test", _downloader_file)
+stops_cleaner = _load_module("stops_cleaner_for_neighborhood_test", _downloader_file)
 stop_neighborhood = _load_module(
     "stop_neighborhood_for_test", _neighborhood_file
 )
@@ -50,7 +50,7 @@ class TestStopNeighborhood(TestCase):
             stops_txt.write_text(
                 "stop_id,stop_name,stop_lat,stop_lon\n", encoding="utf-8"
             )
-            stops_download.union_stops_to_csv([("2023-09-03", stops_txt)], 2023, staging_dir)
+            stops_cleaner.union_stops_to_csv([("2023-09-03", stops_txt)], 2023, staging_dir)
             neighborhoods_csv.write_text("Name,Location\n", encoding="utf-8")
 
             with (
@@ -86,7 +86,7 @@ class TestStopNeighborhood(TestCase):
             stops_csv = staging_dir / "Stops-2023.csv"
             output_csv = processed_dir / "Stops-With-Neighborhoods-2023.csv"
 
-            stops_download.union_stops_to_csv(
+            stops_cleaner.union_stops_to_csv(
                 [("2023-09-03", self._write_stops(stops_txt))], 2023, staging_dir
             )
             neighborhoods_csv.write_text(

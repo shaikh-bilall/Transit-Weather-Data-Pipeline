@@ -1,4 +1,8 @@
+import csv
 import re
+import urllib.error
+import urllib.request
+import zipfile
 from pathlib import Path
 
 
@@ -11,19 +15,18 @@ TRANSIT_DIRS = {
     "processed": DATA_DIR / "processed" / "transit",
 }
 
-STOPS_DIRS = {
-    "raw": DATA_DIR / "raw" / "stops",
-    "staging": DATA_DIR / "staging" / "stops",
-    "processed": DATA_DIR / "processed" / "stops",
-}
+# GTFS archives (https://wtlivewpg.com/Pages/gtfs/) are shared by the stops and
+# routes datasets: each academic year's archives are downloaded once into
+# data/raw/gtfs/, and each dataset's cleaner extracts its own files from them.
+GTFS_RAW_DIR = DATA_DIR / "raw" / "gtfs"
+GTFS_ARCHIVE_URL = "https://wtlivewpg.com/Pages/gtfs/{archive}.zip"
 
-# An academic year's stops are the union of the GTFS archives around it: the
-# previous Summer, its Fall, and the next Summer, so stops opened or retired
-# during the year are covered. A stop in several archives takes the newest.
-# Keyed by the starting year of the academic year; None means no archive for
-# that season is published (https://wtlivewpg.com/Pages/gtfs/).
-GTFS_STOP_SEASONS = ("Previous Summer", "Fall", "Next Summer")
-GTFS_STOP_ARCHIVES = {
+# An academic year's stops and routes are the union of the GTFS archives around
+# it: the previous Summer, its Fall, and the next Summer, so stops and routes
+# opened or retired during the year are covered. Keyed by the starting year of
+# the academic year; None means no archive for that season is published.
+GTFS_SEASONS = ("Previous Summer", "Fall", "Next Summer")
+GTFS_ARCHIVES = {
     2019: ("2019-06-16", "2019-09-01", "2020-08-02"),
     2020: ("2020-08-02", "2020-09-06", "2021-06-20"),
     2021: ("2021-06-20", "2021-09-05", "2022-06-19"),
@@ -34,9 +37,15 @@ GTFS_STOP_ARCHIVES = {
     2024: (None, "2024-09-01", None),
 }
 
+STOPS_DIRS = {
+    "raw": GTFS_RAW_DIR,
+    "staging": DATA_DIR / "staging" / "stops",
+    "processed": DATA_DIR / "processed" / "stops",
+}
+
 
 def stops_filename(year):
-    """Staged stops of an academic year's GTFS archive."""
+    """Staged stops of an academic year: the union of its GTFS archives."""
     return f"Stops-{year}.csv"
 
 
@@ -55,6 +64,162 @@ STATIC_DIRS = {
     "raw": DATA_DIR / "raw" / "static",
     "staging": DATA_DIR / "staging" / "static",
 }
+
+
+# ------------------------------------------------------------------ GTFS archives
+
+
+def gtfs_archives_for(year):
+    """Return [(season, archive)] for an academic year; archive may be None."""
+    if year not in GTFS_ARCHIVES:
+        raise ValueError(
+            f"No GTFS archives are configured for academic year {year}-{year + 1}; "
+            f"known years: {sorted(GTFS_ARCHIVES)}."
+        )
+    return list(zip(GTFS_SEASONS, GTFS_ARCHIVES[year]))
+
+
+def gtfs_archive_url(archive):
+    return GTFS_ARCHIVE_URL.format(archive=archive)
+
+
+def gtfs_archive_path(archive, raw_dir=GTFS_RAW_DIR):
+    return Path(raw_dir) / f"{archive}.zip"
+
+
+def download_gtfs_archive(archive, raw_dir=GTFS_RAW_DIR):
+    """Download one GTFS archive (YYYY-MM-DD); return (path, status)."""
+    destination = gtfs_archive_path(archive, raw_dir)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        return destination, "skipped"
+
+    partial = destination.with_name(destination.name + ".partial")
+    try:
+        urllib.request.urlretrieve(gtfs_archive_url(archive), str(partial))
+        partial.replace(destination)
+    except urllib.error.HTTPError as error:
+        partial.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"HTTP {error.code} while downloading {archive}.zip: {error.reason}"
+        ) from error
+    except urllib.error.URLError as error:
+        partial.unlink(missing_ok=True)
+        raise RuntimeError(f"Network failure: {error.reason}") from error
+    return destination, "downloaded"
+
+
+def download_gtfs_year(year, operation, raw_dir=GTFS_RAW_DIR):
+    """Download every published archive of an academic year.
+
+    Reports each archive under ``operation``; returns (paths, unpublished seasons).
+    """
+    paths = []
+    missing = []
+    for season, archive in gtfs_archives_for(year):
+        if archive is None:
+            missing.append(season)
+            continue
+        path, status = download_gtfs_archive(archive, raw_dir)
+        report_success(
+            operation,
+            f"{path.name} ({season}) "
+            + ("is already available." if status == "skipped" else "was downloaded successfully."),
+        )
+        paths.append(path)
+    return paths, missing
+
+
+def published_gtfs_archives(year, raw_dir=GTFS_RAW_DIR):
+    """Return [(archive, zip path)] of a year's downloaded archives, oldest first.
+
+    Fails if a published archive hasn't been downloaded.
+    """
+    archives = [
+        (archive, gtfs_archive_path(archive, raw_dir))
+        for _season, archive in gtfs_archives_for(year)
+        if archive is not None
+    ]
+    missing = [path.name for _archive, path in archives if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f"GTFS archives not found in {raw_dir}: {missing}; run the downloader "
+            f"for academic year {year}-{year + 1} first."
+        )
+    return sorted(archives)
+
+
+def extract_gtfs_file(zip_path, member_name, staging_dir):
+    """Extract one GTFS file as <stem>-<archive>.txt; return its path."""
+    zip_path = Path(zip_path)
+    staging_dir = Path(staging_dir)
+    staging_dir.mkdir(parents=True, exist_ok=True)
+    destination = staging_dir / f"{Path(member_name).stem}-{zip_path.stem}.txt"
+    try:
+        with zipfile.ZipFile(zip_path, "r") as archive:
+            member = next(
+                (
+                    info
+                    for info in archive.infolist()
+                    if not info.is_dir() and Path(info.filename).name == member_name
+                ),
+                None,
+            )
+            if member is None:
+                raise FileNotFoundError(f"No {member_name} in {zip_path.name}.")
+            destination.write_bytes(archive.read(member))
+    except zipfile.BadZipFile as error:
+        raise ValueError(f"{zip_path.name} is not a valid ZIP file.") from error
+    return destination
+
+
+def gtfs_column_name(field, rename_map):
+    """A readable column name for a GTFS field (e.g. stop_lat -> Latitude)."""
+    return rename_map.get(field, field.replace("_", " ").title())
+
+
+GTFS_SOURCE_COLUMN = "Source Archive"
+
+
+def union_gtfs_records(sources, key_fields, columns_to_drop, rename_map):
+    """Union GTFS rows of several archives, one row per key, newest archive winning.
+
+    ``sources`` is [(archive, fieldnames, rows)]; archives are YYYY-MM-DD, so
+    they sort by date. Each row keeps its readable columns (``rename_map``,
+    without ``columns_to_drop``) and the archive it came from. Returns
+    (columns, [rows sorted by key]); a column missing from an archive is empty.
+    """
+    columns = []
+    records = {}
+    for archive, fieldnames, rows in sorted(sources, key=lambda source: source[0]):
+        missing = [field for field in key_fields if field not in fieldnames]
+        if missing:
+            raise ValueError(f"GTFS archive {archive} has no {', '.join(missing)} column.")
+        for field in fieldnames:
+            name = gtfs_column_name(field, rename_map)
+            if field not in columns_to_drop and name not in columns:
+                columns.append(name)
+        for row in rows:  # oldest archive first, so newer archives overwrite
+            record = {
+                gtfs_column_name(field, rename_map): value
+                for field, value in row.items()
+                if field not in columns_to_drop
+            }
+            record[GTFS_SOURCE_COLUMN] = archive
+            records[tuple(row[field] for field in key_fields)] = record
+    return columns + [GTFS_SOURCE_COLUMN], [records[key] for key in sorted(records)]
+
+
+def write_gtfs_csv(destination, columns, records):
+    """Write unioned GTFS rows as a UTF-8 CSV; return the row count."""
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with destination.open("w", encoding="utf-8", newline="") as target:
+        writer = csv.DictWriter(target, fieldnames=columns, restval="", extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(records)
+    return len(records)
+
 
 WEATHER_DIRS = {
     "raw": DATA_DIR / "raw" / "weather",
