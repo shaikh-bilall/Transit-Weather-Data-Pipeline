@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Validate the processed static CSV files (routes and neighborhoods).
+"""Validate the processed static CSV file (neighborhoods).
 
-Stops depend on the academic year; stops-validator.py checks them.
+Stops and routes depend on the academic year; stops-validator.py and
+routes-validator.py check them.
 """
 
 import csv
@@ -15,31 +16,23 @@ from utils import (
     has_data_row,
     NEIGHBORHOOD_DIRS,
     NEIGHBORHOOD_FILENAME,
-    ROUTES_DIRS,
     report_failure,
     report_success,
     validate_csv_header,
 )
 
-ROUTES_DIR = ROUTES_DIRS["processed"]
 NEIGHBORHOOD_DIR = NEIGHBORHOOD_DIRS["processed"]
 REQUIRED_FILES = (
-    (ROUTES_DIR, "Routes.csv"),
     (NEIGHBORHOOD_DIR, NEIGHBORHOOD_FILENAME),
 )
 CSV_SCHEMAS = {
-    "Routes.csv": (("Route ID", "Route Type"), False),
     NEIGHBORHOOD_FILENAME: (("Name", "Location"), False),
 }
 
 
-def validate_static_csv_data(
-    neighborhood_dir=NEIGHBORHOOD_DIR,
-    routes_dir=ROUTES_DIR,
-):
+def validate_static_csv_data(neighborhood_dir=NEIGHBORHOOD_DIR):
     """Return errors for missing, empty, or invalid static CSV files."""
     directories = {
-        ROUTES_DIR: Path(routes_dir),
         NEIGHBORHOOD_DIR: Path(neighborhood_dir),
     }
     errors = []

@@ -1,109 +1,58 @@
-"""Stage and process Winnipeg Transit's GTFS routes data."""
+"""Download the GTFS archives of an academic year for its routes.
 
-import csv
-import shutil
+An academic year's routes come from the same GTFS archives as its stops: the
+previous Summer, its Fall and the next Summer (utils.GTFS_ARCHIVES), so routes
+and destinations added or retired during the year are covered. The archives are
+saved in data/raw/gtfs/ (an archive the stops downloader already saved is not
+downloaded again); route-cleaner.py extracts and unions their routes. A season
+with no published archive is reported, not substituted.
+"""
+
+import argparse
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import ROUTES_DIRS, STATIC_DIRS, report_failure, report_success
+from utils import ROUTES_DIRS, download_gtfs_year, report_failure, report_success
 
-ROUTES_FILENAME = "routes.txt"
-OUTPUT_FILENAME = "Routes.csv"
-ROUTE_COLUMNS_TO_DROP = {"route_url"}
-ROUTE_COLUMN_RENAME_MAP = {
-    "route_id": "Route ID",
-    "agency_id": "Agency ID",
-    "route_short_name": "Route Short Name",
-    "route_long_name": "Route Long Name",
-    "route_desc": "Route Description",
-    "route_type": "Route Type",
-    "route_color": "Route Color",
-    "route_text_color": "Route Text Color",
-    "route_sort_order": "Route Sort Order",
-    "continuous_pickup": "Continuous Pickup",
-    "continuous_drop_off": "Continuous Drop Off",
-    "network_id": "Network ID",
-}
+OPERATION = "Routes Downloader"
 
 
-def move_routes_to_staging(
-    static_dir=STATIC_DIRS["staging"], staging_dir=ROUTES_DIRS["staging"]
-):
-    """Move the extracted routes.txt file into the routes staging directory."""
-    static_dir = Path(static_dir)
-    staging_dir = Path(staging_dir)
-    destination = staging_dir / ROUTES_FILENAME
-
-    source = None
-    if static_dir.is_dir():
-        source = next(
-            (path for path in static_dir.rglob(ROUTES_FILENAME) if path.is_file()),
-            None,
-        )
-    if source is None:
-        if destination.is_file():
-            return destination, "skipped"
-        raise FileNotFoundError(f"No {ROUTES_FILENAME} file found in {static_dir}.")
-
-    staging_dir.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(source), str(destination))
-    return destination, "moved"
+def parse_args(args=None):
+    parser = argparse.ArgumentParser(
+        description="Download the GTFS archives of an academic year for its routes "
+        "(previous Summer, Fall and next Summer)."
+    )
+    parser.add_argument(
+        "--year",
+        type=int,
+        required=True,
+        help="Starting year of the academic year (e.g., 2023 for Sep 2023-Apr 2024)",
+    )
+    return parser.parse_args(args)
 
 
-def convert_routes_to_csv(routes_path, staging_dir=ROUTES_DIRS["staging"]):
-    """Convert staged routes.txt to a staged Routes.csv."""
-    routes_path = Path(routes_path)
-    staging_dir = Path(staging_dir)
-    staging_dir.mkdir(parents=True, exist_ok=True)
-    destination = staging_dir / OUTPUT_FILENAME
-
-    with routes_path.open("r", encoding="utf-8-sig", newline="") as source:
-        reader = csv.DictReader(source)
-        if reader.fieldnames is None:
-            raise ValueError(f"No header row found in {routes_path}.")
-
-        column_names = {
-            field: ROUTE_COLUMN_RENAME_MAP.get(
-                field, field.replace("_", " ").title()
-            )
-            for field in reader.fieldnames
-            if field not in ROUTE_COLUMNS_TO_DROP
-        }
-        fieldnames = list(column_names.values())
-        with destination.open("w", encoding="utf-8", newline="") as target:
-            writer = csv.DictWriter(target, fieldnames=fieldnames, extrasaction="ignore")
-            writer.writeheader()
-            writer.writerows(
-                {
-                    output_name: row[source_name]
-                    for source_name, output_name in column_names.items()
-                }
-                for row in reader
-            )
-
-    return destination, "converted"
+def download_route_archives(year, raw_dir=ROUTES_DIRS["raw"]):
+    """Download the year's published archives; return (paths, unpublished seasons)."""
+    return download_gtfs_year(year, OPERATION, raw_dir)
 
 
-def main():
-    """Stage and convert Winnipeg Transit routes data."""
+def main(args=None):
+    """Download an academic year's GTFS archives."""
+    config = parse_args(args)
     try:
-        routes_path, move_status = move_routes_to_staging()
-        if move_status == "skipped":
-            message = f"{routes_path.name} is already available."
-        else:
-            message = f"{routes_path.name} was moved to staging successfully."
-        report_success("Routes Downloader", message)
-
-        csv_path, _ = convert_routes_to_csv(routes_path)
-        report_success(
-            "Routes Downloader",
-            f"{csv_path.name} was converted successfully.",
-        )
+        paths, missing = download_route_archives(config.year)
     except (OSError, RuntimeError, ValueError) as error:
-        report_failure("Routes Downloader", error)
+        report_failure(OPERATION, error)
         sys.exit(1)
+
+    note = f" No archive is published for: {', '.join(missing)}." if missing else ""
+    report_success(
+        OPERATION,
+        f"{len(paths)} archive(s) of academic year {config.year}-{config.year + 1} "
+        f"are available.{note}",
+    )
 
 
 if __name__ == "__main__":

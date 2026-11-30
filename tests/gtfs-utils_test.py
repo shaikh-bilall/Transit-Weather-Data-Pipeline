@@ -48,8 +48,13 @@ class TestArchives(TestCase):
             "https://wtlivewpg.com/Pages/gtfs/2023-09-03.zip",
         )
 
-    def test_stops_use_the_shared_raw_archives(self):
+    def test_stops_and_routes_share_the_raw_archives(self):
         self.assertEqual(utils.STOPS_DIRS["raw"], utils.GTFS_RAW_DIR)
+        self.assertEqual(utils.ROUTES_DIRS["raw"], utils.GTFS_RAW_DIR)
+
+    def test_academic_year_of(self):
+        self.assertEqual(utils.academic_year_of(2023, 9), 2023)
+        self.assertEqual(utils.academic_year_of(2024, 4), 2023)
 
 
 class TestDownload(TestCase):

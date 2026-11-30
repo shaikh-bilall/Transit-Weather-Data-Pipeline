@@ -22,7 +22,7 @@ _spec.loader.exec_module(static_csv_pipeline)
 
 
 class TestStaticCsvPipeline(TestCase):
-    def test_main_downloads_static_datasets_then_merges(self):
+    def test_main_downloads_only_the_neighborhoods(self):
         with (
             mock.patch.object(
                 static_csv_pipeline.subprocess,
@@ -38,14 +38,8 @@ class TestStaticCsvPipeline(TestCase):
         expected = [
             [
                 sys.executable,
-                str(package_dir / "downloader" / "download-static-data.py"),
-            ],
-            [
-                sys.executable,
                 str(package_dir / "downloader" / "neighborhood-download.py"),
             ],
-            [sys.executable, str(package_dir / "downloader" / "route-download.py")],
-            [sys.executable, str(package_dir / "cleaner" / "route-cleaner.py")],
         ]
         self.assertEqual(result, 0)
         self.assertEqual([call.args[0] for call in run.call_args_list], expected)
@@ -53,24 +47,17 @@ class TestStaticCsvPipeline(TestCase):
             all(call.kwargs["cwd"] == _project_root for call in run.call_args_list)
         )
 
-    def test_main_skips_route_cleaning_when_the_routes_download_fails(self):
+    def test_main_fails_when_the_neighborhood_download_fails(self):
         with (
             mock.patch.object(
                 static_csv_pipeline.subprocess,
                 "run",
-                side_effect=[
-                    mock.Mock(returncode=0),
-                    mock.Mock(returncode=0),
-                    mock.Mock(returncode=1),
-                ],
-            ) as run,
+                return_value=mock.Mock(returncode=1),
+            ),
             mock.patch.object(static_csv_pipeline, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
         ):
-            result = static_csv_pipeline.main()
-
-        self.assertEqual(result, 1)
-        self.assertEqual(run.call_count, 3)
+            self.assertEqual(static_csv_pipeline.main(), 1)
 
 
 if __name__ == "__main__":

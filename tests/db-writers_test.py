@@ -165,11 +165,11 @@ class TestWeatherWriter(WriterTestCase):
 class TestTransitWriter(WriterTestCase):
     def setUp(self):
         super().setUp()
-        self.routes_csv = self.root / "Routes.csv"
+        self.routes_csv = self.root / "Routes-2023.csv"
         self.write_routes([["24", "Ness Express", "3"], ["BLUE", "BLUE Rapid", "3"]])
 
     def write_routes(self, rows):
-        write_csv(self.routes_csv, ["Route ID", "Route Long Name", "Route Type"], rows)
+        write_csv(self.routes_csv, ["Route Number", "Route Long Name", "Route Type"], rows)
 
     def write_month(self, year, month, rows):
         write_csv(self.root / "transit" / transit_writer.input_filename(year, month), TRANSIT_HEADER, rows)
@@ -213,6 +213,15 @@ class TestTransitWriter(WriterTestCase):
         self.write_month(2023, 9, [["1", "10001", "BLUE", "Route BLUE", "Downtown", "Weekday", "2023-09-01", "07:00:00", "1", "0", "0"]])
         self.assertEqual(self.write()["unnamed"], [])
         self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1], ["BLUE", "Downtown", "BLUE"])
+
+    def test_routes_default_to_the_months_academic_year(self):
+        self.write_month(2024, 1, [["1", "10001", "BLUE", "Route BLUE", "Downtown", "Weekday", "2024-01-02", "07:00:00", "1", "0", "0"]])
+        with mock.patch.object(transit_writer, "ROUTES_DIR", self.root):
+            stats = transit_writer.write_transit_month(
+                2024, 1, SCHEMA_SQL, self.root / "transit", self.db_dir, self.root / "staging"
+            )
+        self.assertEqual(stats["routes_file"], "Routes-2023.csv")
+        self.assertEqual(read_rows(self.db_dir / "BusRoute.csv")[1], ["BLUE", "Downtown", "BLUE Rapid"])
 
     def test_missing_routes_csv_is_an_error(self):
         self.routes_csv.unlink()
@@ -269,7 +278,7 @@ class TestTransitWriter(WriterTestCase):
     def test_main_reports_unnamed_routes_and_conflicts_as_failure(self):
         output = io.StringIO()
         stats = {"file": "Performance-2023-09.csv", "written": 1, "routes": 1, "stopped_at": 1,
-                 "unnamed": ["211"], "conflicts": {("24", "Unicity"): ["A", "B"]}}
+                 "routes_file": "Routes-2023.csv", "unnamed": ["211"], "conflicts": {("24", "Unicity"): ["A", "B"]}}
         with (
             mock.patch.object(transit_writer, "write_transit_month", return_value=stats),
             redirect_stdout(output),
@@ -279,7 +288,7 @@ class TestTransitWriter(WriterTestCase):
         self.assertEqual(exit_info.exception.code, 1)
         text = output.getvalue()
         self.assertEqual(len(text.strip().splitlines()), 1)
-        self.assertIn("no Route Long Name in Routes.csv: 211", text)
+        self.assertIn("no Route Long Name in Routes-2023.csv: 211", text)
         self.assertIn("24 'Unicity': ['A', 'B']", text)
 
 

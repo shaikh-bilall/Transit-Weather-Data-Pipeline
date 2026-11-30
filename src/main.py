@@ -58,6 +58,10 @@ Stops (Winnipeg Transit GTFS) are the union of each academic year's archives
 (previous Summer, Fall and next Summer schedules), matched to neighborhoods.
   Final files: data/processed/stops/Stops-With-Neighborhoods-<Year>.csv
 
+Routes (Winnipeg Transit GTFS) are each route's trip destinations (headsigns),
+unioned over the same archives as the stops.
+  Final files: data/processed/routes/Routes-<Year>.csv
+
 Pass-up data contains transit pass-up information matched to neighborhoods.
   Final files: data/processed/passup/PassUp-<Mon>-<Year>-by-Neighborhood.csv
 
@@ -166,6 +170,7 @@ def run_exporters(start_year: int, end_year: int) -> bool:
         [
             ("Static exporter", EXPORTER_DIR / "static-csv-pipeline.py", False),
             ("Stops exporter", EXPORTER_DIR / "stops-pipeline.py", True),
+            ("Routes exporter", EXPORTER_DIR / "routes-pipeline.py", True),
             ("Transit exporter", EXPORTER_DIR / "transit-pipeline.py", True),
             ("Weather exporter", EXPORTER_DIR / "weather-pipeline.py", True),
             ("Pass-up exporter", EXPORTER_DIR / "passup-pipeline.py", True),
@@ -183,6 +188,7 @@ def run_validators(start_year: int, end_year: int) -> bool:
         [
             ("Static validator", VALIDATOR_DIR / "static-csv-validator.py", False),
             ("Stops validator", VALIDATOR_DIR / "stops-validator.py", True),
+            ("Routes validator", VALIDATOR_DIR / "routes-validator.py", True),
             ("Transit validator", VALIDATOR_DIR / "transit-validator.py", True),
             ("Weather validator", VALIDATOR_DIR / "weather-validator.py", True),
             ("Pass-up validator", VALIDATOR_DIR / "passup-validator.py", True),

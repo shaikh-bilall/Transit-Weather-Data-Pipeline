@@ -55,15 +55,20 @@ def merged_stops_filename(year):
 
 
 ROUTES_DIRS = {
-    "raw": DATA_DIR / "raw" / "routes",
+    "raw": GTFS_RAW_DIR,
     "staging": DATA_DIR / "staging" / "routes",
     "processed": DATA_DIR / "processed" / "routes",
 }
 
-STATIC_DIRS = {
-    "raw": DATA_DIR / "raw" / "static",
-    "staging": DATA_DIR / "staging" / "static",
-}
+
+def routes_filename(year):
+    """Processed routes of an academic year: its (route, destination) pairs."""
+    return f"Routes-{year}.csv"
+
+
+def academic_year_of(year, month):
+    """The starting year of the academic year that a calendar month belongs to."""
+    return year if month >= 9 else year - 1
 
 
 # ------------------------------------------------------------------ GTFS archives

@@ -39,6 +39,7 @@ from utils import (
     PASSUP_DIRS,
     PASSUP_ROUTE_MAPPING_CSV,
     STOPS_DIRS,
+    academic_year_of,
     merged_stops_filename,
     report_failure,
     report_success,
@@ -93,10 +94,6 @@ def parse_args(args=None):
         "(default: derived from --year and --month)",
     )
     return parser.parse_args(args)
-
-
-def academic_year_of(year, month):
-    return year if month >= 9 else year - 1
 
 
 def academic_year_months(year):

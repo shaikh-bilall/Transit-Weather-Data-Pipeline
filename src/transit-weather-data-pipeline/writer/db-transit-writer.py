@@ -5,9 +5,9 @@ data/db/Performance-YYYY-MM.csv, one row per source row. Source rows that differ
 only in Row ID are identical in Performance; the database project drops those
 duplicates when it loads them.
 
-BusRoute is the month's distinct (route, destination) pairs, named from
-data/processed/routes/Routes.csv: its Route Long Name, or its Route ID when the
-long name is empty (BLUE). StoppedAt is the month's
+BusRoute is the month's distinct (route, destination) pairs, named from the
+academic year's data/processed/routes/Routes-<Year>.csv: its Route Long Name,
+or its Route Number when the long name is empty (BLUE). StoppedAt is the month's
 distinct (route, destination, stop). Both are merged into data/db/, keeping the
 rows of every month already written, and the month's (route, destination, stop)
 list is kept in data/staging/db/Route-Stops-YYYY-MM.csv for route resolution.
@@ -35,13 +35,15 @@ from utils import (
     DB_SCHEMA_SQL,
     MONTH_FULL,
     ROUTES_DIRS,
+    academic_year_of,
+    routes_filename,
     TRANSIT_DIRS,
     report_failure,
     report_success,
 )
 
 INPUT_DIR = TRANSIT_DIRS["processed"]
-ROUTES_CSV = ROUTES_DIRS["processed"] / "Routes.csv"
+ROUTES_DIR = ROUTES_DIRS["processed"]
 OUTPUT_DIR = DB_DIRS["processed"]
 STAGING_DIR = DB_DIRS["staging"]
 
@@ -59,7 +61,7 @@ SOURCE_COLUMNS = (
     TIME_COLUMN,
     DEVIATION_COLUMN,
 )
-ROUTE_ID_COLUMN = "Route ID"
+ROUTE_ID_COLUMN = "Route Number"
 ROUTE_LONG_NAME_COLUMN = "Route Long Name"
 
 PERFORMANCE_COLUMNS = (
@@ -104,7 +106,7 @@ def check_tables(tables):
 
 
 def load_route_names(routes_csv):
-    """Return {Route ID: Route Long Name} from the processed GTFS routes."""
+    """Return {Route Number: Route Long Name} from the processed GTFS routes."""
     routes_csv = Path(routes_csv)
     if not routes_csv.is_file():
         raise FileNotFoundError(f"Routes input file not found: {routes_csv}.")
@@ -116,8 +118,8 @@ def load_route_names(routes_csv):
         ]
         if missing:
             raise ValueError(f"{routes_csv.name} is missing columns: {missing}.")
-        # A route without a long name (BLUE) is named by its Route ID, which in
-        # Winnipeg Transit's GTFS is the route's short name.
+        # A route without a long name (BLUE) is named by its Route Number (the
+        # GTFS route_id, which in Winnipeg Transit's GTFS is its short name).
         return {
             row[ROUTE_ID_COLUMN]: row[ROUTE_LONG_NAME_COLUMN].strip() or row[ROUTE_ID_COLUMN]
             for row in reader
@@ -189,7 +191,7 @@ def read_existing(path, columns):
 def merge_routes(output_dir, route_stops, route_names):
     """Extend BusRoute.csv and StoppedAt.csv.
 
-    Returns (route numbers with no name in Routes.csv, name conflicts, counts).
+    Returns (route numbers with no name in the routes file, name conflicts, counts).
     """
     output_dir = Path(output_dir)
     bus_route_path = output_dir / single_filename("BusRoute")
@@ -198,7 +200,7 @@ def merge_routes(output_dir, route_stops, route_names):
     pairs = {(r, d) for r, d, _s in route_stops}
     unnamed = sorted({r for r, _d in pairs if not route_names.get(r, "").strip()})
     routes = read_existing(bus_route_path, BUS_ROUTE_COLUMNS)
-    # A route missing from Routes.csv gets an empty RouteName, which the
+    # A route missing from the routes file gets an empty RouteName, which the
     # validator reports as a NOT NULL failure; no name is invented.
     routes |= {(r, d, route_names.get(r, "")) for r, d in pairs}
     stopped_at = read_existing(stopped_at_path, STOPPED_AT_COLUMNS)
@@ -223,10 +225,12 @@ def write_transit_month(
     input_dir=INPUT_DIR,
     output_dir=OUTPUT_DIR,
     staging_dir=STAGING_DIR,
-    routes_csv=ROUTES_CSV,
+    routes_csv=None,
 ):
     """Write one month; return a summary dict."""
     check_tables(load_schema(schema_path))
+    if routes_csv is None:
+        routes_csv = ROUTES_DIR / routes_filename(academic_year_of(year, month))
     route_names = load_route_names(routes_csv)
     input_path = Path(input_dir) / input_filename(year, month)
     if not input_path.is_file():
@@ -251,6 +255,7 @@ def write_transit_month(
     )
     stats.update(
         file=performance_path.name,
+        routes_file=Path(routes_csv).name,
         unnamed=unnamed,
         conflicts=conflicts,
         routes=route_count,
@@ -274,7 +279,7 @@ def main(args=None):
     problems = []
     if stats["unnamed"]:
         problems.append(
-            f"route numbers with no Route Long Name in {ROUTES_CSV.name}: "
+            f"route numbers with no Route Long Name in {stats['routes_file']}: "
             + ", ".join(stats["unnamed"])
         )
     if stats["conflicts"]:
