@@ -4,6 +4,8 @@ Tests argument parsing, URL construction, and error handling paths
 without requiring network access.
 """
 
+import urllib.error
+import urllib.request
 import io
 import sys
 import tempfile
@@ -86,9 +88,9 @@ class TestDownloadZip(TestCase):
     def test_404_error(self):
         """A 404 response should raise a clear error for the CLI to report."""
         with mock.patch.object(
-            transit_download.urllib.request,
+            urllib.request,
             "urlretrieve",
-            side_effect=transit_download.urllib.error.HTTPError(
+            side_effect=urllib.error.HTTPError(
                 "", 404, "Not Found", {}, None
             ),
         ):
@@ -100,9 +102,9 @@ class TestDownloadZip(TestCase):
     def test_network_error(self):
         """A network error should raise a clear error for the CLI to report."""
         with mock.patch.object(
-            transit_download.urllib.request,
+            urllib.request,
             "urlretrieve",
-            side_effect=transit_download.urllib.error.URLError("Connection refused"),
+            side_effect=urllib.error.URLError("Connection refused"),
         ):
             with self.assertRaisesRegex(RuntimeError, "Network failure"):
                 transit_download.download_zip("http://example.com/file.zip", "/tmp/out.zip")
@@ -175,7 +177,7 @@ class TestMain(TestCase):
                     {"raw": raw_dir, "staging": staging_dir},
                 ),
                 mock.patch.object(
-                    transit_download.urllib.request,
+                    urllib.request,
                     "urlretrieve",
                     side_effect=save_zip,
                 ),
@@ -193,12 +195,12 @@ class TestMain(TestCase):
 
     def test_main_reports_download_failure_on_one_line(self):
         output = io.StringIO()
-        error = transit_download.urllib.error.HTTPError(
+        error = urllib.error.HTTPError(
             "", 404, "Not Found", {}, None
         )
         with (
             mock.patch.object(
-                transit_download.urllib.request,
+                urllib.request,
                 "urlretrieve",
                 side_effect=error,
             ),
@@ -236,7 +238,7 @@ class TestMain(TestCase):
                 self._write_zip(Path(filename))
 
             with mock.patch.object(
-                transit_download.urllib.request, "urlretrieve", side_effect=save_zip
+                urllib.request, "urlretrieve", side_effect=save_zip
             ) as retrieve:
                 result, zip_path, csv_path = self._run_main(root)
 
@@ -252,7 +254,7 @@ class TestMain(TestCase):
             self._write_zip(zip_path)
 
             with mock.patch.object(
-                transit_download.urllib.request, "urlretrieve"
+                urllib.request, "urlretrieve"
             ) as retrieve:
                 result, _, csv_path = self._run_main(root)
 
@@ -268,7 +270,7 @@ class TestMain(TestCase):
             csv_path.write_text("existing csv\n")
 
             with mock.patch.object(
-                transit_download.urllib.request, "urlretrieve"
+                urllib.request, "urlretrieve"
             ) as retrieve, mock.patch.object(
                 transit_download, "extract_csv", wraps=transit_download.extract_csv
             ) as extract:
@@ -290,7 +292,7 @@ class TestMain(TestCase):
             csv_path.write_text("existing csv\n")
 
             with mock.patch.object(
-                transit_download.urllib.request, "urlretrieve"
+                urllib.request, "urlretrieve"
             ) as retrieve, mock.patch.object(
                 transit_download, "extract_csv", wraps=transit_download.extract_csv
             ) as extract:

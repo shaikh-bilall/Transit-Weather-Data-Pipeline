@@ -1,27 +1,21 @@
 #!/usr/bin/env python3
-"""Validate the processed GTFS stops of an academic year.
+"""Validate an academic year's processed GTFS stops.
 
-Only data/processed/ is checked: raw and staging files are intermediate and may
-have been removed by the unused-data deleter.
+Only data/processed/ is checked: raw and staging files may already have been deleted.
 """
 
-import argparse
-import csv
 import sys
 from pathlib import Path
 
-PACKAGE_DIR = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PACKAGE_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils import (
-    has_data_row,
-    STOPS_DIRS,
-    merged_stops_filename,
-    report_failure,
-    report_success,
-    validate_csv_header,
-)
+from utils.cli import academic_year_parser
+from utils.csv_checks import check_csv_file
+from utils.filenames import merged_stops_filename
+from utils.paths import STOPS_DIRS
+from utils.reporting import report_failure, report_success
 
+OPERATION = "Stops Validator"
 STOPS_DIR = STOPS_DIRS["processed"]
 MERGED_COLUMNS = (
     "Stop Number",
@@ -33,20 +27,11 @@ MERGED_COLUMNS = (
 
 
 def parse_args(args=None):
-    """Parse the starting year of the academic year."""
-    parser = argparse.ArgumentParser(
-        description="Validate the GTFS stops of an academic year (Sep-Apr)."
-    )
-    parser.add_argument(
-        "year",
-        type=int,
-        help="Starting year of the academic year (e.g., 2023 for Sep 2023-Apr 2024)",
-    )
+    parser = academic_year_parser("Validate the GTFS stops of an academic year (Sep-Apr).")
     return parser.parse_args(args)
 
 
 def validate_stops_data(year, processed_dir=STOPS_DIR):
-    """Return errors for the year's missing, empty, or invalid processed stops file."""
     directory = Path(processed_dir)
     filename = merged_stops_filename(year)
     if not directory.is_dir():
@@ -54,31 +39,17 @@ def validate_stops_data(year, processed_dir=STOPS_DIR):
     csv_path = directory / filename
     if not csv_path.is_file():
         return [f"Missing required file: {filename} in {directory}"]
-    errors = []
-    try:
-        with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
-            reader = csv.reader(csv_file)
-            header = next(reader, None)
-            for schema_error in validate_csv_header(header, MERGED_COLUMNS, True):
-                errors.append(f"Invalid schema in {filename}: {schema_error}")
-            if not has_data_row(reader):
-                errors.append(f"No data rows found in {filename}")
-    except (OSError, UnicodeError, csv.Error) as error:
-        errors.append(f"Could not read {filename}: {error}")
-    return errors
+    return check_csv_file(csv_path, MERGED_COLUMNS, exact=True)
 
 
 def main(args=None):
-    """Validate the stops of the requested academic year."""
-    config = parse_args(args)
-    errors = validate_stops_data(config.year)
-    period = f"academic year {config.year}-{config.year + 1}"
-
+    year = parse_args(args).year
+    errors = validate_stops_data(year)
+    period = f"academic year {year}-{year + 1}"
     if errors:
-        report_failure("Stops Validator", f"{period}: {'; '.join(errors)}")
+        report_failure(OPERATION, f"{period}: {'; '.join(errors)}")
         return 1
-
-    report_success("Stops Validator", f"{period} passed validation successfully.")
+    report_success(OPERATION, f"{period} passed validation successfully.")
     return 0
 
 

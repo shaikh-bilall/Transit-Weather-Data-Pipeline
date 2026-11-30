@@ -1,5 +1,6 @@
 """Tests for the Pass-up neighborhood merger."""
 
+import geopandas
 import importlib.util
 import tempfile
 from pathlib import Path
@@ -60,7 +61,7 @@ class TestPassupNeighborhoodMerger(TestCase):
                     neighborhoods_csv,
                 ),
                 mock.patch.object(
-                    passup_neighborhood_merger.gpd,
+                    geopandas,
                     "sjoin",
                     return_value=joined,
                 ),

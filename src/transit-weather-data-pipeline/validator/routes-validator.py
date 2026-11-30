@@ -1,82 +1,59 @@
 #!/usr/bin/env python3
-"""Validate the processed GTFS routes of an academic year.
+"""Validate an academic year's processed GTFS routes.
 
-Routes-<Year>.csv must have one row per (Route Number, Route Destination) pair,
-and neither may be empty.
+Each (Route Number, Route Destination) pair is one row, and neither may be empty.
 """
 
-import argparse
 import csv
 import sys
 from pathlib import Path
 
-PACKAGE_DIR = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PACKAGE_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils import (
-    ROUTES_DIRS,
-    has_data_row,
-    report_failure,
-    report_success,
-    routes_filename,
-    validate_csv_header,
-)
+from utils.cli import academic_year_parser
+from utils.csv_checks import has_data_row, validate_csv_header
+from utils.filenames import routes_filename
+from utils.paths import ROUTES_DIRS
+from utils.reporting import report_failure, report_success
+from utils.route_destinations import ROUTE_DESTINATION_COLUMN, ROUTE_NUMBER_COLUMN
 
+OPERATION = "Routes Validator"
 ROUTES_DIR = ROUTES_DIRS["processed"]
-ROUTE_NUMBER_COLUMN = "Route Number"
-ROUTE_DESTINATION_COLUMN = "Route Destination"
 REQUIRED_COLUMNS = (ROUTE_NUMBER_COLUMN, ROUTE_DESTINATION_COLUMN)
 
 
 def parse_args(args=None):
-    """Parse the starting year of the academic year."""
-    parser = argparse.ArgumentParser(
-        description="Validate the GTFS routes of an academic year (Sep-Apr)."
-    )
-    parser.add_argument(
-        "year",
-        type=int,
-        help="Starting year of the academic year (e.g., 2023 for Sep 2023-Apr 2024)",
-    )
+    parser = academic_year_parser("Validate the GTFS routes of an academic year (Sep-Apr).")
     return parser.parse_args(args)
 
 
-def validate_routes_data(year, processed_dir=ROUTES_DIR):
-    """Return errors for the year's missing, empty, or invalid routes file."""
-    directory = Path(processed_dir)
-    filename = routes_filename(year)
-    if not directory.is_dir():
-        return [f"Required directory does not exist: {directory}"]
-    csv_path = directory / filename
-    if not csv_path.is_file():
-        return [f"Missing required file: {filename} in {directory}"]
-
-    errors = []
-    try:
-        with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
-            reader = csv.reader(csv_file)
-            header = next(reader, None)
-            schema_errors = validate_csv_header(header, REQUIRED_COLUMNS)
-            errors.extend(f"Invalid schema in {filename}: {e}" for e in schema_errors)
-            if schema_errors:
-                return errors
-            route_index = header.index(ROUTE_NUMBER_COLUMN)
-            destination_index = header.index(ROUTE_DESTINATION_COLUMN)
-            rows = list(reader)
-    except (OSError, UnicodeError, csv.Error) as error:
-        return [f"Could not read {filename}: {error}"]
-
+def read_route_pairs(csv_path):
+    """Return (header errors, [(route, destination)] or None)."""
+    filename = csv_path.name
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
+        reader = csv.reader(csv_file)
+        header = next(reader, None)
+        schema_errors = validate_csv_header(header, REQUIRED_COLUMNS)
+        if schema_errors:
+            return [f"Invalid schema in {filename}: {e}" for e in schema_errors], None
+        route_index = header.index(ROUTE_NUMBER_COLUMN)
+        destination_index = header.index(ROUTE_DESTINATION_COLUMN)
+        rows = list(reader)
     if not has_data_row(rows):
-        return [f"No data rows found in {filename}"]
+        return [f"No data rows found in {filename}"], None
+    return [], [(row[route_index].strip(), row[destination_index].strip()) for row in rows]
+
+
+def pair_errors(filename, pairs):
     seen = set()
     empty = duplicates = 0
-    for row in rows:
-        pair = (row[route_index].strip(), row[destination_index].strip())
+    for pair in pairs:
         if not all(pair):
             empty += 1
         elif pair in seen:
             duplicates += 1
         seen.add(pair)
+    errors = []
     if empty:
         errors.append(f"{empty} row(s) in {filename} have an empty route number or destination")
     if duplicates:
@@ -84,17 +61,29 @@ def validate_routes_data(year, processed_dir=ROUTES_DIR):
     return errors
 
 
+def validate_routes_data(year, processed_dir=ROUTES_DIR):
+    directory = Path(processed_dir)
+    filename = routes_filename(year)
+    if not directory.is_dir():
+        return [f"Required directory does not exist: {directory}"]
+    csv_path = directory / filename
+    if not csv_path.is_file():
+        return [f"Missing required file: {filename} in {directory}"]
+    try:
+        errors, pairs = read_route_pairs(csv_path)
+    except (OSError, UnicodeError, csv.Error) as error:
+        return [f"Could not read {filename}: {error}"]
+    return errors if pairs is None else pair_errors(filename, pairs)
+
+
 def main(args=None):
-    """Validate the routes of the requested academic year."""
-    config = parse_args(args)
-    errors = validate_routes_data(config.year)
-    period = f"academic year {config.year}-{config.year + 1}"
-
+    year = parse_args(args).year
+    errors = validate_routes_data(year)
+    period = f"academic year {year}-{year + 1}"
     if errors:
-        report_failure("Routes Validator", f"{period}: {'; '.join(errors)}")
+        report_failure(OPERATION, f"{period}: {'; '.join(errors)}")
         return 1
-
-    report_success("Routes Validator", f"{period} passed validation successfully.")
+    report_success(OPERATION, f"{period} passed validation successfully.")
     return 0
 
 

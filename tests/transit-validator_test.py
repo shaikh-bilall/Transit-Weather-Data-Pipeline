@@ -1,5 +1,6 @@
 """Tests for the academic-year transit validator."""
 
+import calendar
 import importlib.machinery
 import importlib.util
 import io
@@ -47,19 +48,19 @@ class TestTransitValidator(TestCase):
         self.temp_dir.cleanup()
 
     def write_month(self, year, month, contents=None):
-        filename = f"Transit-{transit_validator.MONTH_NAMES[month]}-{year}.csv"
+        filename = f"Transit-{calendar.month_name[month]}-{year}.csv"
         if contents is None:
             contents = ",".join(VALID_HEADERS) + "\n"
             contents += ",".join("value" for _ in VALID_HEADERS) + "\n"
         (self.transit_dir / filename).write_text(contents, encoding="utf-8")
 
     def write_academic_year(self):
-        for year, month in transit_validator.get_academic_year_months(2023):
+        for year, month in transit_validator.academic_year_months(2023):
             self.write_month(year, month)
 
     def test_academic_year_months_cross_calendar_years(self):
         self.assertEqual(
-            transit_validator.get_academic_year_months(2023),
+            transit_validator.academic_year_months(2023),
             [
                 (2023, 9),
                 (2023, 10),

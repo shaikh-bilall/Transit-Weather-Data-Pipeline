@@ -1,5 +1,6 @@
 """Tests for the academic-year weather pipeline."""
 
+import subprocess
 import importlib.util
 import io
 import sys
@@ -24,7 +25,7 @@ _spec.loader.exec_module(weather_pipeline)
 class TestWeatherPipeline(TestCase):
     def test_academic_year_months_cross_calendar_years(self):
         self.assertEqual(
-            weather_pipeline.get_academic_year_months(2023),
+            weather_pipeline.academic_year_months(2023),
             [
                 (2023, 9),
                 (2023, 10),
@@ -43,7 +44,7 @@ class TestWeatherPipeline(TestCase):
 
         with (
             mock.patch.object(
-                weather_pipeline.subprocess,
+                subprocess,
                 "run",
                 return_value=mock.Mock(returncode=0),
             ) as run,
@@ -68,7 +69,7 @@ class TestWeatherPipeline(TestCase):
             [sys.executable, str(daily_downloader), "--year", "2023"],
             [sys.executable, str(daily_downloader), "--year", "2024"],
         ]
-        for year, month in weather_pipeline.get_academic_year_months(2023):
+        for year, month in weather_pipeline.academic_year_months(2023):
             expected.append(
                 [
                     sys.executable,
@@ -90,7 +91,7 @@ class TestWeatherPipeline(TestCase):
                 ]
             )
 
-        for year, month in weather_pipeline.get_academic_year_months(2023):
+        for year, month in weather_pipeline.academic_year_months(2023):
             daily_year = 2023 if month >= 9 else 2024
             season = "Fall" if month >= 9 else "Winter"
             expected.extend(
@@ -124,7 +125,7 @@ class TestWeatherPipeline(TestCase):
 
         with (
             mock.patch.object(
-                weather_pipeline.subprocess,
+                subprocess,
                 "run",
                 side_effect=[mock.Mock(returncode=1)]
                 + [mock.Mock(returncode=0) for _ in range(27)],
@@ -146,7 +147,7 @@ class TestWeatherPipeline(TestCase):
 
         with (
             mock.patch.object(
-                weather_pipeline.subprocess,
+                subprocess,
                 "run",
                 return_value=mock.Mock(returncode=0),
             ) as run,

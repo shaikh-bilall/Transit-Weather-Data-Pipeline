@@ -19,7 +19,7 @@ class TestStopsPipeline(TestCase):
         calls = []
         statuses = list(statuses)
 
-        def fake_run(script, arguments, label):
+        def fake_run(script, arguments):
             calls.append((script.name, tuple(arguments)))
             return statuses.pop(0)
 

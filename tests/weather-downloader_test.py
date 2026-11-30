@@ -1,5 +1,7 @@
 """Tests for the Environment Canada weather downloaders."""
 
+import urllib.error
+import urllib.request
 import importlib.util
 import io
 import sys
@@ -84,7 +86,7 @@ class TestDailyDownloadCsv(TestCase):
     def test_saves_csv_using_source_filename(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with mock.patch.object(
-                daily_download.urllib.request, "urlopen", return_value=self._response()
+                urllib.request, "urlopen", return_value=self._response()
             ):
                 destination, status = daily_download.download_csv(
                     "https://example.com/data.csv", Path(tmpdir)
@@ -106,7 +108,7 @@ class TestDailyDownloadCsv(TestCase):
             destination.write_bytes(b"existing")
             response = self._response()
             with mock.patch.object(
-                daily_download.urllib.request, "urlopen", return_value=response
+                urllib.request, "urlopen", return_value=response
             ):
                 result, status = daily_download.download_csv(
                     "https://example.com/data.csv", Path(tmpdir)
@@ -124,7 +126,7 @@ class TestDailyDownloadCsv(TestCase):
             response = self._response()
             with mock.patch.object(daily_download, "DATA_DIR", Path(tmpdir)):
                 with mock.patch.object(
-                    daily_download.urllib.request, "urlopen", return_value=response
+                    urllib.request, "urlopen", return_value=response
                 ) as urlopen:
                     with redirect_stdout(output := io.StringIO()):
                         daily_download.main(["--year", "2023"])
@@ -138,11 +140,11 @@ class TestDailyDownloadCsv(TestCase):
 
     def test_http_error_is_reported_without_partial_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            error = daily_download.urllib.error.HTTPError(
+            error = urllib.error.HTTPError(
                 "https://example.com/data.csv", 404, "Not Found", {}, None
             )
             with mock.patch.object(
-                daily_download.urllib.request, "urlopen", side_effect=error
+                urllib.request, "urlopen", side_effect=error
             ):
                 output = io.StringIO()
                 with redirect_stdout(output), self.assertRaisesRegex(
@@ -155,12 +157,12 @@ class TestDailyDownloadCsv(TestCase):
 
     def test_network_error_during_response_read_leaves_no_file(self):
         response = self._response()
-        response.read.side_effect = daily_download.urllib.error.URLError(
+        response.read.side_effect = urllib.error.URLError(
             "Connection refused"
         )
         with tempfile.TemporaryDirectory() as tmpdir:
             with mock.patch.object(
-                daily_download.urllib.request, "urlopen", return_value=response
+                urllib.request, "urlopen", return_value=response
             ):
                 output = io.StringIO()
                 with redirect_stdout(output), self.assertRaisesRegex(
@@ -232,7 +234,7 @@ class TestHourlyDownloadCsv(TestCase):
         content = b"Longitude (x),Climate ID\n-97.25,502S001\n"
         with tempfile.TemporaryDirectory() as tmpdir:
             with mock.patch.object(
-                hourly_download.urllib.request,
+                urllib.request,
                 "urlopen",
                 return_value=self._response(content),
             ):
@@ -253,7 +255,7 @@ class TestHourlyDownloadCsv(TestCase):
             destination.write_bytes(b"existing")
             response = self._response()
             with mock.patch.object(
-                hourly_download.urllib.request, "urlopen", return_value=response
+                urllib.request, "urlopen", return_value=response
             ):
                 result, status = hourly_download.download_csv(
                     "https://example.com/data.csv", Path(tmpdir)
@@ -271,7 +273,7 @@ class TestHourlyDownloadCsv(TestCase):
             response = self._response()
             with mock.patch.object(hourly_download, "DATA_DIR", Path(tmpdir)):
                 with mock.patch.object(
-                    hourly_download.urllib.request, "urlopen", return_value=response
+                    urllib.request, "urlopen", return_value=response
                 ) as urlopen:
                     with redirect_stdout(output := io.StringIO()):
                         hourly_download.main(["--year", "2023", "--month", "7"])
@@ -285,11 +287,11 @@ class TestHourlyDownloadCsv(TestCase):
 
     def test_http_error_is_reported_without_partial_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            error = hourly_download.urllib.error.HTTPError(
+            error = urllib.error.HTTPError(
                 "https://example.com/data.csv", 503, "Unavailable", {}, None
             )
             with mock.patch.object(
-                hourly_download.urllib.request, "urlopen", side_effect=error
+                urllib.request, "urlopen", side_effect=error
             ):
                 output = io.StringIO()
                 with redirect_stdout(output), self.assertRaisesRegex(
@@ -304,12 +306,12 @@ class TestHourlyDownloadCsv(TestCase):
 
     def test_network_error_during_response_read_leaves_no_file(self):
         response = self._response()
-        response.read.side_effect = hourly_download.urllib.error.URLError(
+        response.read.side_effect = urllib.error.URLError(
             "Connection refused"
         )
         with tempfile.TemporaryDirectory() as tmpdir:
             with mock.patch.object(
-                hourly_download.urllib.request, "urlopen", return_value=response
+                urllib.request, "urlopen", return_value=response
             ):
                 output = io.StringIO()
                 with redirect_stdout(output), self.assertRaisesRegex(

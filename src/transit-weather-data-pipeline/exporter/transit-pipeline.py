@@ -1,108 +1,60 @@
 #!/usr/bin/env python3
-"""Download and clean Transit data for an academic year."""
+"""Download and clean an academic year's monthly transit on-time performance data."""
 
-import argparse
-import subprocess
 import sys
 from pathlib import Path
 
-PIPELINE_DIR = Path(__file__).resolve().parent
-PACKAGE_DIR = PIPELINE_DIR.parent
-PROJECT_ROOT = PACKAGE_DIR.parent.parent
-MONTHLY_DOWNLOADER = PACKAGE_DIR / "downloader" / "monthly-transit-download.py"
-TRANSIT_CLEANER = PACKAGE_DIR / "cleaner" / "transit-cleaner.py"
+PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import (
-    MONTH_FULL,
-    TRANSIT_DIRS,
-    missing_file_error,
-    require_file,
-    report_failure,
-    report_success,
-)
+from utils.cli import academic_year_parser
+from utils.filenames import transit_filename, transit_source_stem
+from utils.files import missing_file_error, require_file
+from utils.months import academic_year_months
+from utils.paths import TRANSIT_DIRS
+from utils.reporting import report_steps
+from utils.scripts import month_arguments, run_script
 
+OPERATION = "Transit Pipeline"
+MONTHLY_DOWNLOADER = PACKAGE_DIR / "downloader" / "monthly-transit-download.py"
+TRANSIT_CLEANER = PACKAGE_DIR / "cleaner" / "transit-cleaner.py"
 STAGING_DIR = TRANSIT_DIRS["staging"]
 PROCESSED_DIR = TRANSIT_DIRS["processed"]
 
 
 def parse_args(args=None):
-    """Parse the starting year of the academic year."""
-    parser = argparse.ArgumentParser(
-        description="Download and clean Transit data for an academic year (Sep-Apr)."
-    )
-    parser.add_argument(
-        "year",
-        type=int,
-        help="Starting year of the academic year (e.g., 2023 for Sep 2023-Apr 2024)",
-    )
+    parser = academic_year_parser("Download and clean Transit data for an academic year (Sep-Apr).")
     return parser.parse_args(args)
 
 
-def get_academic_year_months(year):
-    """Return (year, month) pairs from September through the following April."""
-    return [(year, month) for month in range(9, 13)] + [
-        (year + 1, month) for month in range(1, 5)
-    ]
-
-
-def run_script(script, arguments, label):
-    """Run one downloader or cleaner and return its exit code."""
-    command = [sys.executable, str(script), *arguments]
-    try:
-        result = subprocess.run(command, cwd=PROJECT_ROOT)
-    except OSError:
-        return 1
-    return result.returncode
+def month_failure(year, month):
+    """Download and clean one month; return the step that failed, or None."""
+    if run_script(MONTHLY_DOWNLOADER, month_arguments(year, month)) != 0:
+        return f"{year}-{month:02d} download"
+    source_filename = f"{transit_source_stem(year, month)}.csv"
+    source_path = STAGING_DIR / source_filename
+    if not require_file(source_path):
+        return missing_file_error(source_path)
+    if run_script(TRANSIT_CLEANER, ["--input-filename", source_filename]) != 0:
+        return f"{year}-{month:02d} clean"
+    output_path = PROCESSED_DIR / transit_filename(year, month)
+    if not require_file(output_path):
+        return missing_file_error(output_path)
+    return None
 
 
 def main(args=None):
-    """Run the monthly downloader and cleaner for an academic year."""
-    config = parse_args(args)
-    months = get_academic_year_months(config.year)
-    failures = []
-
-    for year, month in months:
-        input_filename = f"on_time_performance_{year}_{month:02d}.csv"
-        download_status = run_script(
-            MONTHLY_DOWNLOADER,
-            ["--year", str(year), "--month", str(month)],
-            "Downloading monthly source data",
-        )
-        if download_status != 0:
-            failures.append(f"{year}-{month:02d} download")
-            continue
-
-        input_path = STAGING_DIR / input_filename
-        if not require_file(input_path, "Transit downloader output"):
-            failures.append(missing_file_error(input_path))
-            continue
-
-        clean_status = run_script(
-            TRANSIT_CLEANER,
-            ["--input-filename", input_filename],
-            "Cleaning monthly source data",
-        )
-        if clean_status != 0:
-            failures.append(f"{year}-{month:02d} clean")
-            continue
-
-        output_path = PROCESSED_DIR / f"Transit-{MONTH_FULL[month]}-{year}.csv"
-        if not require_file(output_path, "Transit cleaner output"):
-            failures.append(missing_file_error(output_path))
-
-    if failures:
-        report_failure(
-            "Transit Pipeline",
-            f"{len(failures)} step(s) failed: {'; '.join(failures)}.",
-        )
-        return 1
-
-    report_success(
-        "Transit Pipeline",
-        f"academic year {config.year}-{config.year + 1} was processed successfully.",
+    academic_year = parse_args(args).year
+    failures = [
+        failure
+        for year, month in academic_year_months(academic_year)
+        if (failure := month_failure(year, month)) is not None
+    ]
+    return report_steps(
+        OPERATION,
+        failures,
+        f"academic year {academic_year}-{academic_year + 1} was processed successfully.",
     )
-    return 0
 
 
 if __name__ == "__main__":

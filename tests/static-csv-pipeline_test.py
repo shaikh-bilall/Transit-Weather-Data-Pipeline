@@ -1,5 +1,6 @@
 """Tests for the static CSV pipeline."""
 
+import subprocess
 import importlib.util
 import io
 import sys
@@ -25,7 +26,7 @@ class TestStaticCsvPipeline(TestCase):
     def test_main_downloads_only_the_neighborhoods(self):
         with (
             mock.patch.object(
-                static_csv_pipeline.subprocess,
+                subprocess,
                 "run",
                 return_value=mock.Mock(returncode=0),
             ) as run,
@@ -50,7 +51,7 @@ class TestStaticCsvPipeline(TestCase):
     def test_main_fails_when_the_neighborhood_download_fails(self):
         with (
             mock.patch.object(
-                static_csv_pipeline.subprocess,
+                subprocess,
                 "run",
                 return_value=mock.Mock(returncode=1),
             ),

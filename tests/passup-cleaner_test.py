@@ -63,13 +63,13 @@ class TestFindInputFile(TestCase):
 class TestCleanPassups(TestCase):
     def test_record_year_accepts_source_timestamp_format(self):
         self.assertEqual(
-            passup_cleaner._record_year("09/19/2017 07:14:00 AM"),
+            passup_cleaner.record_date("09/19/2017 07:14:00 AM").year,
             2017,
         )
 
     def test_record_year_accepts_slash_date_and_24_hour_time(self):
         self.assertEqual(
-            passup_cleaner._record_year("09/19/2017 07:14"),
+            passup_cleaner.record_date("09/19/2017 07:14").year,
             2017,
         )
 

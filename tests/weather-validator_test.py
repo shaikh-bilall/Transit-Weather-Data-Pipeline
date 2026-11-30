@@ -1,5 +1,6 @@
 """Tests for the academic-year weather validator."""
 
+import calendar
 import importlib.machinery
 import importlib.util
 import tempfile
@@ -46,7 +47,7 @@ class TestWeatherValidator(TestCase):
 
     def write_month(self, year, month, contents=None):
         filename = (
-            f"Hourly-Weather-{weather_validator.MONTH_ABBR[month]}-"
+            f"Hourly-Weather-{calendar.month_abbr[month]}-"
             f"{year}-With-Snow.csv"
         )
         if contents is None:
@@ -55,7 +56,7 @@ class TestWeatherValidator(TestCase):
         (self.weather_dir / filename).write_text(contents, encoding="utf-8")
 
     def write_academic_year(self):
-        for year, month in weather_validator.get_academic_year_months(2023):
+        for year, month in weather_validator.academic_year_months(2023):
             self.write_month(year, month)
 
     def test_default_weather_directory_is_under_project_root(self):
@@ -66,7 +67,7 @@ class TestWeatherValidator(TestCase):
 
     def test_academic_year_months_cross_calendar_years(self):
         self.assertEqual(
-            weather_validator.get_academic_year_months(2023),
+            weather_validator.academic_year_months(2023),
             [
                 (2023, 9),
                 (2023, 10),

@@ -1,5 +1,6 @@
 """Tests for the routes downloader without requiring network access."""
 
+import urllib.request
 import io
 import tempfile
 import zipfile
@@ -7,14 +8,15 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import TestCase, mock
 
-from db_support import load_script, utils
+from db_support import load_script
+from utils import paths
 
 route_download = load_script("downloader/route-download.py")
 
 
 class TestRoutesDownloader(TestCase):
     def test_default_directory_is_the_shared_gtfs_raw_directory(self):
-        self.assertEqual(route_download.download_route_archives.__defaults__[0], utils.GTFS_RAW_DIR)
+        self.assertEqual(route_download.download_route_archives.__defaults__[0], paths.GTFS_RAW_DIR)
 
     def test_main_downloads_every_published_season_and_reports_the_rest(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -29,7 +31,7 @@ class TestRoutesDownloader(TestCase):
             output = io.StringIO()
             with (
                 mock.patch.object(route_download.download_route_archives, "__defaults__", (root,)),
-                mock.patch.object(utils.urllib.request, "urlretrieve", side_effect=save_zip),
+                mock.patch.object(urllib.request, "urlretrieve", side_effect=save_zip),
                 redirect_stdout(output),
             ):
                 route_download.main(["--year", "2023"])
@@ -45,7 +47,7 @@ class TestRoutesDownloader(TestCase):
             output = io.StringIO()
             with (
                 mock.patch.object(route_download.download_route_archives, "__defaults__", (root,)),
-                mock.patch.object(utils.urllib.request, "urlretrieve") as retrieve,
+                mock.patch.object(urllib.request, "urlretrieve") as retrieve,
                 redirect_stdout(output),
             ):
                 route_download.main(["--year", "2023"])

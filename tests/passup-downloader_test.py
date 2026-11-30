@@ -1,8 +1,9 @@
 """Tests for the pass-up downloader without requiring network access."""
 
 import importlib.util
-import sys
 import tempfile
+import urllib.error
+import urllib.request
 from datetime import date
 from pathlib import Path
 from unittest import TestCase, mock
@@ -116,7 +117,7 @@ class TestDownloadData(TestCase):
             snapshot = raw_dir / "Transit_Pass-ups_20260115.csv"
             snapshot.touch()
 
-            with mock.patch.object(passup_download.urllib.request, "urlretrieve") as retrieve:
+            with mock.patch.object(urllib.request, "urlretrieve") as retrieve:
                 path, status = passup_download.download_data(
                     2023, raw_dir, today=date(2026, 11, 27)
                 )
@@ -134,7 +135,7 @@ class TestDownloadData(TestCase):
                 Path(destination).write_text("col1,col2\n1,2\n")
 
             with mock.patch.object(
-                passup_download.urllib.request, "urlretrieve", side_effect=save_csv
+                urllib.request, "urlretrieve", side_effect=save_csv
             ) as retrieve:
                 path, status = passup_download.download_data(
                     2023, raw_dir, month=7, today=date(2026, 11, 27)
@@ -152,7 +153,7 @@ class TestDownloadData(TestCase):
                 Path(destination).write_text("col1,col2\n1,2\n")
 
             with mock.patch.object(
-                passup_download.urllib.request, "urlretrieve", side_effect=save_csv
+                urllib.request, "urlretrieve", side_effect=save_csv
             ) as retrieve:
                 path, status = passup_download.download_data(
                     2023, raw_dir, today=date(2026, 11, 27)

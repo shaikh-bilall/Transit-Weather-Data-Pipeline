@@ -1,5 +1,6 @@
 """Tests for the academic-year Pass-up validator."""
 
+import calendar
 import importlib.machinery
 import importlib.util
 import tempfile
@@ -50,7 +51,7 @@ class TestPassupValidator(TestCase):
 
     def write_month(self, year, month, contents=None):
         filename = (
-            f"PassUp-{passup_validator.MONTH_ABBR[month]}-{year}-"
+            f"PassUp-{calendar.month_abbr[month]}-{year}-"
             "by-Neighborhood.csv"
         )
         if contents is None:
@@ -59,12 +60,12 @@ class TestPassupValidator(TestCase):
         (self.passup_dir / filename).write_text(contents, encoding="utf-8")
 
     def write_academic_year(self):
-        for year, month in passup_validator.get_academic_year_months(2023):
+        for year, month in passup_validator.academic_year_months(2023):
             self.write_month(year, month)
 
     def test_academic_year_months_cross_calendar_years(self):
         self.assertEqual(
-            passup_validator.get_academic_year_months(2023),
+            passup_validator.academic_year_months(2023),
             [
                 (2023, 9),
                 (2023, 10),

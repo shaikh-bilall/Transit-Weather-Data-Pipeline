@@ -1,63 +1,34 @@
 #!/usr/bin/env python3
-"""Download the static CSV dataset (neighborhoods).
+"""Download the datasets that don't depend on the academic year (neighborhoods)."""
 
-Stops and routes depend on the academic year; stops-pipeline.py and
-routes-pipeline.py handle them.
-"""
-
-import subprocess
 import sys
 from pathlib import Path
 
-PIPELINE_DIR = Path(__file__).resolve().parent
-PACKAGE_DIR = PIPELINE_DIR.parent
-PROJECT_ROOT = PACKAGE_DIR.parent.parent
-NEIGHBORHOOD_DOWNLOADER = PACKAGE_DIR / "downloader" / "neighborhood-download.py"
+PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
-from utils import (
-    NEIGHBORHOOD_DIRS,
-    NEIGHBORHOOD_FILENAME,
-    require_file,
-    report_failure,
-    report_success,
-)
+from utils.filenames import NEIGHBORHOOD_FILENAME
+from utils.files import require_file
+from utils.paths import NEIGHBORHOOD_DIRS
+from utils.reporting import report_steps
+from utils.scripts import run_script
 
+OPERATION = "Static CSV Pipeline"
+NEIGHBORHOOD_DOWNLOADER = PACKAGE_DIR / "downloader" / "neighborhood-download.py"
 NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["processed"] / NEIGHBORHOOD_FILENAME
 
 
-def run_script(script, arguments, label):
-    """Run one downloader and return its exit code."""
-    command = [sys.executable, str(script), *arguments]
-    try:
-        result = subprocess.run(command, cwd=PROJECT_ROOT)
-    except OSError:
-        return 1
-    return result.returncode
+def download_neighborhoods(failures):
+    if run_script(NEIGHBORHOOD_DOWNLOADER, []) != 0:
+        failures.append("Neighborhood download")
+    elif not require_file(NEIGHBORHOODS_CSV):
+        failures.append("Neighborhood dataset missing")
 
 
 def main():
-    """Download the static dataset."""
     failures = []
-
-    neighborhood_label = "Neighborhood download"
-    if run_script(NEIGHBORHOOD_DOWNLOADER, [], neighborhood_label) != 0:
-        failures.append(neighborhood_label)
-    elif not require_file(NEIGHBORHOODS_CSV, "Neighborhood downloader output"):
-        failures.append("Neighborhood dataset missing")
-
-    if failures:
-        report_failure(
-            "Static CSV Pipeline",
-            f"{len(failures)} step(s) failed: {'; '.join(failures)}.",
-        )
-        return 1
-
-    report_success(
-        "Static CSV Pipeline",
-        "static datasets were processed successfully.",
-    )
-    return 0
+    download_neighborhoods(failures)
+    return report_steps(OPERATION, failures, "static datasets were processed successfully.")
 
 
 if __name__ == "__main__":

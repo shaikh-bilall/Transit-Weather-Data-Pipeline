@@ -76,7 +76,7 @@ class TestStaticCsvValidator(TestCase):
 
     def test_stops_and_routes_are_not_static_files(self):
         self.write_required_files()
-        self.assertEqual(list(static_csv_validator.CSV_SCHEMAS), ["Neighborhoods.csv"])
+        self.assertEqual(static_csv_validator.NEIGHBORHOOD_COLUMNS, ("Name", "Location"))
         self.assertEqual(self.validate(), [])
 
     def test_missing_processed_directory_is_reported(self):

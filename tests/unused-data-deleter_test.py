@@ -8,7 +8,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import TestCase, mock
 
-from db_support import load_script, utils
+from db_support import load_script
+from utils import paths
 
 deleter = load_script("deleter/unused-data-deleter.py")
 
@@ -40,7 +41,7 @@ class TestUnusedDataDeleter(TestCase):
         return deleter.delete_unused_data(self.data, self.kept)
 
     def test_defaults_keep_processed_and_db(self):
-        self.assertEqual(deleter.KEPT_DIRS, (utils.DATA_DIR / "processed", utils.DB_DIRS["processed"]))
+        self.assertEqual(deleter.KEPT_DIRS, (paths.DATA_DIR / "processed", paths.DB_DIRS["processed"]))
 
     def test_deletes_everything_but_processed_and_db(self):
         deleted, files, size, failures = self.delete()

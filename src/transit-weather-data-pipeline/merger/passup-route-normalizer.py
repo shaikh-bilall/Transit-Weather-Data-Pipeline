@@ -1,15 +1,9 @@
-"""Match pass-up route labels to BusRoute destinations for one month.
+"""Resolve one month of pass-up route labels to BusRoute destinations.
 
-Pass-ups record the bus's sign ("To Polo Park", "Via Dakota"); BusRoute holds
-each route's trip destinations ("Polo Park", "South St. Vital via Dakota") from
-the academic year's data/processed/routes/Routes-<Year>.csv. The route number
-is the solid ground: a label is only matched to a destination of the same
-route (utils.match_destination), exactly or by exactly one partial match.
-
-Every pass-up is written to PassUp-<Mon>-<YYYY>-Route-Resolved.csv with its
-original label and how it was matched. The PassUp writer keeps the matched rows
-and the rows with no route at all, and discards the rest (no match, several
-matches, or a route not in BusRoute), so every foreign key holds.
+Pass-ups record the bus's sign ("To Polo Park", "Via Dakota"), while BusRoute
+holds each route's trip destinations from the academic year's routes. Every
+pass-up is written with its original label and how it was resolved; the
+PassUp writer decides which ones are loaded.
 """
 
 import argparse
@@ -20,32 +14,29 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils import (
-    MONTH_ABBR,
-    PASSUP_DIRS,
+from utils.filenames import passup_neighborhood_filename, passup_resolved_filename, routes_filename
+from utils.months import academic_year_of
+from utils.passup_routes import (
     PASSUP_LABEL_COLUMN,
     PASSUP_LOADED_RULES,
     PASSUP_NO_ROUTE,
     PASSUP_RULE_COLUMN,
-    ROUTES_DIRS,
-    academic_year_of,
+)
+from utils.paths import PASSUP_DIRS, ROUTES_DIRS
+from utils.reporting import report_failure, report_success
+from utils.route_destinations import (
+    ROUTE_DESTINATION_COLUMN,
+    ROUTE_NUMBER_COLUMN,
+    describe_discarded,
     load_route_destinations,
     match_route_destination,
-    report_failure,
-    report_success,
-    routes_filename,
 )
 
+OPERATION = "Pass-up Route Normalizer"
 INPUT_DIR = PASSUP_DIRS["processed"]
 OUTPUT_DIR = PASSUP_DIRS["processed"]
 ROUTES_DIR = ROUTES_DIRS["processed"]
-
-ROUTE_NUMBER_COLUMN = "Route Number"
-ROUTE_DESTINATION_COLUMN = "Route Destination"
-LABEL_COLUMN = PASSUP_LABEL_COLUMN
-RULE_COLUMN = PASSUP_RULE_COLUMN
-ADDED_COLUMNS = (LABEL_COLUMN, RULE_COLUMN)
-NO_ROUTE = PASSUP_NO_ROUTE
+ADDED_COLUMNS = (PASSUP_LABEL_COLUMN, PASSUP_RULE_COLUMN)
 LOADED_RULES = PASSUP_LOADED_RULES
 
 
@@ -67,52 +58,61 @@ def parse_args(args=None):
 
 
 def input_filename(year, month):
-    return f"PassUp-{MONTH_ABBR[month]}-{year}-by-Neighborhood.csv"
+    return passup_neighborhood_filename(year, month)
 
 
 def output_filename(year, month):
-    return f"PassUp-{MONTH_ABBR[month]}-{year}-Route-Resolved.csv"
+    return passup_resolved_filename(year, month)
 
 
 def resolve(route_number, label, destinations_by_route):
-    """Return (rule, destination); the destination is empty unless the row is loaded."""
+    """Return (rule, destination); the destination is empty unless one was matched."""
     if route_number == "" and label == "":
-        return NO_ROUTE, ""
+        return PASSUP_NO_ROUTE, ""
     rule, destination = match_route_destination(route_number, label, destinations_by_route)
     return rule, destination or ""
 
 
+def _open_passups(source, input_path):
+    reader = csv.DictReader(source)
+    name = Path(input_path).name
+    if reader.fieldnames is None:
+        raise ValueError(f"{name} has no header row.")
+    for column in (ROUTE_NUMBER_COLUMN, ROUTE_DESTINATION_COLUMN):
+        if column not in reader.fieldnames:
+            raise ValueError(f"{name} is missing column {column!r}.")
+    fieldnames = [c for c in reader.fieldnames if c not in ADDED_COLUMNS] + list(ADDED_COLUMNS)
+    return reader, fieldnames
+
+
+def _resolve_rows(reader, writer, destinations_by_route, rules, discarded):
+    for row in reader:
+        route_number = row[ROUTE_NUMBER_COLUMN]
+        label = row[ROUTE_DESTINATION_COLUMN]
+        rule, destination = resolve(route_number, label, destinations_by_route)
+        rules[rule] += 1
+        if rule not in LOADED_RULES:
+            discarded[(route_number, label, rule)] += 1
+        row[ROUTE_DESTINATION_COLUMN] = destination
+        row[PASSUP_LABEL_COLUMN] = label
+        row[PASSUP_RULE_COLUMN] = rule
+        writer.writerow(row)
+
+
 def normalize_passups(input_path, output_path, destinations_by_route):
-    """Write the resolved file; return (rule counts, discarded (route, label, rule) counts)."""
+    """Write the resolved file atomically; return (rule counts, {(route, label, rule): rows not loaded})."""
     rules = Counter()
     discarded = Counter()
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output_path.with_name(f".{output_path.name}.partial")
     with open(input_path, "r", encoding="utf-8-sig", newline="") as source:
-        reader = csv.DictReader(source)
-        if reader.fieldnames is None:
-            raise ValueError(f"{Path(input_path).name} has no header row.")
-        for column in (ROUTE_NUMBER_COLUMN, ROUTE_DESTINATION_COLUMN):
-            if column not in reader.fieldnames:
-                raise ValueError(f"{Path(input_path).name} is missing column {column!r}.")
-        fieldnames = [c for c in reader.fieldnames if c not in ADDED_COLUMNS]
-        fieldnames += list(ADDED_COLUMNS)
-        temporary = output_path.with_name(f".{output_path.name}.partial")
+        reader, fieldnames = _open_passups(source, input_path)
         try:
             with open(temporary, "w", encoding="utf-8", newline="") as target:
                 writer = csv.DictWriter(target, fieldnames=fieldnames, lineterminator="\n")
                 writer.writeheader()
-                for row in reader:
-                    route_number = row[ROUTE_NUMBER_COLUMN]
-                    label = row[ROUTE_DESTINATION_COLUMN]
-                    rule, destination = resolve(route_number, label, destinations_by_route)
-                    rules[rule] += 1
-                    if rule not in LOADED_RULES:
-                        discarded[(route_number, label, rule)] += 1
-                    row[ROUTE_DESTINATION_COLUMN] = destination
-                    row[LABEL_COLUMN] = label
-                    row[RULE_COLUMN] = rule
-                    writer.writerow(row)
+                _resolve_rows(reader, writer, destinations_by_route, rules, discarded)
             temporary.replace(output_path)
         except BaseException:
             temporary.unlink(missing_ok=True)
@@ -120,12 +120,19 @@ def normalize_passups(input_path, output_path, destinations_by_route):
     return rules, discarded
 
 
-def describe_discarded(discarded, limit=10):
-    items = sorted(discarded.items(), key=lambda item: (-item[1], item[0]))
-    parts = [f"{route} {label!r} x{count} ({rule})" for (route, label, rule), count in items[:limit]]
-    if len(items) > limit:
-        parts.append(f"{len(items) - limit} more pair(s)")
-    return "; ".join(parts)
+def describe_result(output_path, routes_csv, rules, discarded):
+    summary = ", ".join(f"{rule} {count}" for rule, count in sorted(rules.items()))
+    message = f"{output_path.name} was written successfully ({summary})."
+    if discarded:
+        pairs = sorted(
+            ((route, label, rule, rows) for (route, label, rule), rows in discarded.items()),
+            key=lambda item: (-item[3], item[:3]),
+        )
+        message += (
+            f" {sum(discarded.values())} pass-up(s) whose label matches no single "
+            f"{routes_csv.name} destination will not be loaded: {describe_discarded(pairs)}."
+        )
+    return message
 
 
 def main(args=None):
@@ -143,17 +150,9 @@ def main(args=None):
         destinations = load_route_destinations(routes_csv)
         rules, discarded = normalize_passups(input_path, output_path, destinations)
     except (OSError, ValueError, KeyError, csv.Error) as error:
-        report_failure("Pass-up Route Normalizer", error)
+        report_failure(OPERATION, error)
         sys.exit(1)
-
-    summary = ", ".join(f"{rule} {count}" for rule, count in sorted(rules.items()))
-    message = f"{output_path.name} was written successfully ({summary})."
-    if discarded:
-        message += (
-            f" {sum(discarded.values())} pass-up(s) whose label matches no single "
-            f"{routes_csv.name} destination will not be loaded: {describe_discarded(discarded)}."
-        )
-    report_success("Pass-up Route Normalizer", message)
+    report_success(OPERATION, describe_result(output_path, routes_csv, rules, discarded))
 
 
 if __name__ == "__main__":

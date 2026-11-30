@@ -3,12 +3,14 @@
 import io
 import tempfile
 import urllib.error
+import urllib.request
 import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import TestCase, mock
 
-from db_support import utils
+import db_support  # noqa: F401  (puts the package on sys.path)
+from utils import gtfs_archives, gtfs_records, months, paths
 
 
 def make_zip(path, members):
@@ -20,18 +22,18 @@ def make_zip(path, members):
 class TestArchives(TestCase):
     def test_each_year_has_previous_summer_fall_and_next_summer(self):
         self.assertEqual(
-            utils.gtfs_archives_for(2022),
+            gtfs_archives.gtfs_archives_for(2022),
             [("Previous Summer", "2022-06-19"), ("Fall", "2022-09-04"), ("Next Summer", "2023-06-18")],
         )
 
     def test_unpublished_seasons_are_none(self):
         self.assertEqual(
-            utils.gtfs_archives_for(2023),
+            gtfs_archives.gtfs_archives_for(2023),
             [("Previous Summer", "2023-06-18"), ("Fall", "2023-09-03"), ("Next Summer", None)],
         )
 
     def test_every_year_has_its_fall_archive(self):
-        for year, (previous, fall, following) in utils.GTFS_ARCHIVES.items():
+        for year, (previous, fall, following) in gtfs_archives.GTFS_ARCHIVES.items():
             with self.subTest(year=year):
                 self.assertTrue(fall.startswith(f"{year}-09-"))
                 for archive in (previous, following):
@@ -40,21 +42,21 @@ class TestArchives(TestCase):
 
     def test_unknown_year_is_an_error(self):
         with self.assertRaises(ValueError):
-            utils.gtfs_archives_for(2010)
+            gtfs_archives.gtfs_archives_for(2010)
 
     def test_download_url(self):
         self.assertEqual(
-            utils.gtfs_archive_url("2023-09-03"),
+            gtfs_archives.gtfs_archive_url("2023-09-03"),
             "https://wtlivewpg.com/Pages/gtfs/2023-09-03.zip",
         )
 
     def test_stops_and_routes_share_the_raw_archives(self):
-        self.assertEqual(utils.STOPS_DIRS["raw"], utils.GTFS_RAW_DIR)
-        self.assertEqual(utils.ROUTES_DIRS["raw"], utils.GTFS_RAW_DIR)
+        self.assertEqual(paths.STOPS_DIRS["raw"], paths.GTFS_RAW_DIR)
+        self.assertEqual(paths.ROUTES_DIRS["raw"], paths.GTFS_RAW_DIR)
 
     def test_academic_year_of(self):
-        self.assertEqual(utils.academic_year_of(2023, 9), 2023)
-        self.assertEqual(utils.academic_year_of(2024, 4), 2023)
+        self.assertEqual(months.academic_year_of(2023, 9), 2023)
+        self.assertEqual(months.academic_year_of(2024, 4), 2023)
 
 
 class TestDownload(TestCase):
@@ -66,16 +68,16 @@ class TestDownload(TestCase):
                 self.assertTrue(url.endswith("/2023-09-03.zip"))
                 make_zip(destination, {"stops.txt": "stop_id\n1\n"})
 
-            with mock.patch.object(utils.urllib.request, "urlretrieve", side_effect=save_zip):
-                path, status = utils.download_gtfs_archive("2023-09-03", raw_dir)
+            with mock.patch.object(urllib.request, "urlretrieve", side_effect=save_zip):
+                path, status = gtfs_archives.download_gtfs_archive("2023-09-03", raw_dir)
             self.assertEqual((path, status), (raw_dir / "2023-09-03.zip", "downloaded"))
 
     def test_existing_archive_is_not_downloaded_again(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             raw_dir = Path(tmpdir)
             (raw_dir / "2023-09-03.zip").write_bytes(b"zip")
-            with mock.patch.object(utils.urllib.request, "urlretrieve") as retrieve:
-                path, status = utils.download_gtfs_archive("2023-09-03", raw_dir)
+            with mock.patch.object(urllib.request, "urlretrieve") as retrieve:
+                path, status = gtfs_archives.download_gtfs_archive("2023-09-03", raw_dir)
             retrieve.assert_not_called()
             self.assertEqual((path.name, status), ("2023-09-03.zip", "skipped"))
 
@@ -87,9 +89,9 @@ class TestDownload(TestCase):
                 Path(destination).write_bytes(b"half")
                 raise urllib.error.URLError("offline")
 
-            with mock.patch.object(utils.urllib.request, "urlretrieve", side_effect=fail):
+            with mock.patch.object(urllib.request, "urlretrieve", side_effect=fail):
                 with self.assertRaises(RuntimeError):
-                    utils.download_gtfs_archive("2023-09-03", raw_dir)
+                    gtfs_archives.download_gtfs_archive("2023-09-03", raw_dir)
             self.assertEqual(list(raw_dir.iterdir()), [])
 
     def test_year_download_skips_unpublished_seasons(self):
@@ -103,10 +105,10 @@ class TestDownload(TestCase):
 
             output = io.StringIO()
             with (
-                mock.patch.object(utils.urllib.request, "urlretrieve", side_effect=save_zip),
+                mock.patch.object(urllib.request, "urlretrieve", side_effect=save_zip),
                 redirect_stdout(output),
             ):
-                paths, missing = utils.download_gtfs_year(2023, "Test", raw_dir)
+                paths, missing = gtfs_archives.download_gtfs_year(2023, "Test", raw_dir)
             self.assertEqual(downloaded, ["2023-06-18.zip", "2023-09-03.zip"])
             self.assertEqual([p.name for p in paths], downloaded)
             self.assertEqual(missing, ["Next Summer"])
@@ -117,11 +119,11 @@ class TestDownload(TestCase):
             raw_dir = Path(tmpdir)
             (raw_dir / "2023-09-03.zip").write_bytes(b"zip")
             with self.assertRaises(FileNotFoundError) as error:
-                utils.published_gtfs_archives(2023, raw_dir)
+                gtfs_archives.published_gtfs_archives(2023, raw_dir)
             self.assertIn("2023-06-18.zip", str(error.exception))
             (raw_dir / "2023-06-18.zip").write_bytes(b"zip")
             self.assertEqual(
-                [archive for archive, _path in utils.published_gtfs_archives(2023, raw_dir)],
+                [archive for archive, _path in gtfs_archives.published_gtfs_archives(2023, raw_dir)],
                 ["2023-06-18", "2023-09-03"],
             )
 
@@ -132,7 +134,7 @@ class TestExtract(TestCase):
             root = Path(tmpdir)
             zip_path = root / "2023-09-03.zip"
             make_zip(zip_path, {"folder/trips.txt": "route_id\n1\n"})
-            path = utils.extract_gtfs_file(zip_path, "trips.txt", root / "staging")
+            path = gtfs_records.extract_gtfs_file(zip_path, "trips.txt", root / "staging")
             self.assertEqual(path, root / "staging" / "trips-2023-09-03.txt")
             self.assertEqual(path.read_text(encoding="utf-8"), "route_id\n1\n")
 
@@ -141,21 +143,21 @@ class TestExtract(TestCase):
             zip_path = Path(tmpdir) / "2023-09-03.zip"
             make_zip(zip_path, {"routes.txt": "x"})
             with self.assertRaises(FileNotFoundError):
-                utils.extract_gtfs_file(zip_path, "stops.txt", Path(tmpdir))
+                gtfs_records.extract_gtfs_file(zip_path, "stops.txt", Path(tmpdir))
 
     def test_bad_zip_is_an_error(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             zip_path = Path(tmpdir) / "2023-09-03.zip"
             zip_path.write_bytes(b"not a zip")
             with self.assertRaises(ValueError):
-                utils.extract_gtfs_file(zip_path, "stops.txt", Path(tmpdir))
+                gtfs_records.extract_gtfs_file(zip_path, "stops.txt", Path(tmpdir))
 
 
 class TestUnion(TestCase):
     def test_composite_key_newest_archive_wins(self):
         older = ("2023-06-18", ["a", "b", "v"], [{"a": "1", "b": "x", "v": "old"}, {"a": "1", "b": "y", "v": "kept"}])
         newer = ("2023-09-03", ["a", "b", "v"], [{"a": "1", "b": "x", "v": "new"}])
-        columns, rows = utils.union_gtfs_records([newer, older], ("a", "b"), set(), {"a": "A"})
+        columns, rows = gtfs_records.union_gtfs_records([newer, older], ("a", "b"), set(), {"a": "A"})
         self.assertEqual(columns, ["A", "B", "V", "Source Archive"])
         self.assertEqual(rows, [
             {"A": "1", "B": "x", "V": "new", "Source Archive": "2023-09-03"},
@@ -164,7 +166,7 @@ class TestUnion(TestCase):
 
     def test_missing_key_column_is_an_error(self):
         with self.assertRaises(ValueError):
-            utils.union_gtfs_records([("2023-09-03", ["a"], [])], ("a", "b"), set(), {})
+            gtfs_records.union_gtfs_records([("2023-09-03", ["a"], [])], ("a", "b"), set(), {})
 
 
 if __name__ == "__main__":

@@ -1,26 +1,23 @@
-import argparse
+"""Match an academic year's stops to the Winnipeg neighborhood each falls in.
 
-import pandas as pd
-import geopandas as gpd
+A stop inside several neighborhoods takes the first name alphabetically; a stop
+with out-of-range coordinates keeps no coordinates and no neighborhood.
+"""
+
 import sys
 from pathlib import Path
-from shapely import wkt
-from shapely.validation import make_valid
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import pandas as pd
 
-from utils import (
-    NEIGHBORHOOD_DIRS,
-    NEIGHBORHOOD_FILENAME,
-    STOPS_DIRS,
-    merged_stops_filename,
-    report_failure,
-    report_success,
-    stops_filename,
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-STOP_CSV_DTYPES = {"Stop Number": str}
+from utils.cli import academic_year_parser
+from utils.filenames import NEIGHBORHOOD_FILENAME, merged_stops_filename, stops_filename
+from utils.neighborhoods import NAME_COLUMN, join_neighborhoods, read_neighborhoods
+from utils.paths import NEIGHBORHOOD_DIRS, STOPS_DIRS
+from utils.reporting import report_failure, report_success
 
+OPERATION = "Stop Neighborhood Merger"
 STAGING_DIR = STOPS_DIRS["staging"]
 NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["processed"] / NEIGHBORHOOD_FILENAME
 OUTPUT_DIR = STOPS_DIRS["processed"]
@@ -30,122 +27,82 @@ STOP_COL = "Stop Number"
 STOP_NAME_COL = "Stop Name"
 LON_COL = "Longitude"
 LAT_COL = "Latitude"
-NAME_COL = "Name"
 NEIGHBORHOOD_COL = "Neighborhood Name"
-GEOM_COL = "Location"
-
+STOP_CSV_DTYPES = {STOP_COL: str}
+INPUT_COLUMNS = [STOP_COL, STOP_NAME_COL, LON_COL, LAT_COL]
 OUTPUT_COLUMNS = [STOP_COL, STOP_NAME_COL, NEIGHBORHOOD_COL, LON_COL, LAT_COL]
 
 
-def match_stops(stops_csv, neighborhoods_csv):
-    cols = [STOP_COL, STOP_NAME_COL, LON_COL, LAT_COL]
+def parse_args(args=None):
+    parser = academic_year_parser("Match an academic year's stops to Winnipeg neighborhoods.", flag=True)
+    return parser.parse_args(args)
 
-    parts = []
-    rows_read = 0
-    for chunk in pd.read_csv(
-        stops_csv,
-        usecols=cols,
-        dtype=STOP_CSV_DTYPES,
-        chunksize=CHUNK_SIZE,
-        keep_default_na=False,
-    ):
-        parts.append(chunk.drop_duplicates())
-        rows_read += len(chunk)
 
-    if not parts:
-        return pd.DataFrame(columns=OUTPUT_COLUMNS), 0, 0
-
-    stops = pd.concat(parts, ignore_index=True).drop_duplicates()
-
+def read_stops(stops_csv):
+    """Return the distinct stops, one row per stop number, or None if there are none."""
+    chunks = [
+        chunk.drop_duplicates()
+        for chunk in pd.read_csv(
+            stops_csv, usecols=INPUT_COLUMNS, dtype=STOP_CSV_DTYPES, chunksize=CHUNK_SIZE, keep_default_na=False
+        )
+    ]
+    if not chunks:
+        return None
+    stops = pd.concat(chunks, ignore_index=True).drop_duplicates()
     missing_ids = stops[STOP_COL].str.strip().eq("")
     if missing_ids.any():
         raise ValueError(f"{int(missing_ids.sum())} stops have no Stop Number.")
+    return stops.drop_duplicates(STOP_COL, keep="first").reset_index(drop=True)
 
-    conflicts = stops[stops.duplicated(STOP_COL, keep=False)]
-    if not conflicts.empty:
-        stops = stops.drop_duplicates(STOP_COL, keep="first")
 
-    stops = stops.reset_index(drop=True)
-
+def blank_invalid_coordinates(stops):
+    """Return how many stops had out-of-range coordinates, after blanking them."""
     stops[LON_COL] = pd.to_numeric(stops[LON_COL], errors="coerce")
     stops[LAT_COL] = pd.to_numeric(stops[LAT_COL], errors="coerce")
-    valid_coordinates = (
-        stops[LON_COL].between(-180, 180)
-        & stops[LAT_COL].between(-90, 90)
-    )
-    invalid_coordinate_count = int((~valid_coordinates).sum())
-    stops.loc[~valid_coordinates, [LON_COL, LAT_COL]] = float("nan")
+    valid = stops[LON_COL].between(-180, 180) & stops[LAT_COL].between(-90, 90)
+    stops.loc[~valid, [LON_COL, LAT_COL]] = float("nan")
+    return int((~valid).sum())
 
-    neigh = pd.read_csv(neighborhoods_csv)
-    geoms = neigh[GEOM_COL].apply(wkt.loads)
-    invalid_count = int((~geoms.apply(lambda g: g.is_valid)).sum())
-    geoms = geoms.apply(make_valid)
-    neigh = gpd.GeoDataFrame(
-        neigh.drop(columns=[GEOM_COL]), geometry=geoms, crs="EPSG:4326"
-    )
 
-    stops_gdf = gpd.GeoDataFrame(
-        stops,
-        geometry=gpd.points_from_xy(stops[LON_COL], stops[LAT_COL]),
-        crs="EPSG:4326",
-    )
+def neighborhood_by_stop(stops, neighborhoods):
+    joined = join_neighborhoods(stops, neighborhoods)
+    names = joined.groupby(STOP_COL)[NAME_COLUMN].agg(lambda s: sorted(set(s.dropna())))
+    return names.apply(lambda found: found[0] if found else None)
 
-    joined = gpd.sjoin(
-        stops_gdf,
-        neigh[[NAME_COL, "geometry"]],
-        how="left",
-        predicate="intersects",
-    )
 
-    matches = joined.groupby(STOP_COL)[NAME_COL].agg(
-        lambda s: sorted(set(s.dropna()))
-    )
-
-    neighborhood_lookup = matches.apply(lambda names: names[0] if names else None)
+def match_stops(stops_csv, neighborhoods_csv):
+    """Return (stops with neighborhoods, invalid polygons, stops with invalid coordinates)."""
+    stops = read_stops(stops_csv)
+    if stops is None:
+        return pd.DataFrame(columns=OUTPUT_COLUMNS), 0, 0
+    invalid_coordinate_count = blank_invalid_coordinates(stops)
+    neighborhoods, invalid_count = read_neighborhoods(neighborhoods_csv)
     lookup = stops.copy()
-    lookup[NEIGHBORHOOD_COL] = lookup[STOP_COL].map(neighborhood_lookup)
-    lookup = lookup[OUTPUT_COLUMNS]
-    return lookup, invalid_count, invalid_coordinate_count
+    lookup[NEIGHBORHOOD_COL] = lookup[STOP_COL].map(neighborhood_by_stop(stops, neighborhoods))
+    return lookup[OUTPUT_COLUMNS], invalid_count, invalid_coordinate_count
 
 
-def parse_args(args=None):
-    parser = argparse.ArgumentParser(
-        description="Match an academic year's stops to Winnipeg neighborhoods."
-    )
-    parser.add_argument(
-        "--year",
-        type=int,
-        required=True,
-        help="Starting year of the academic year (e.g., 2023 for Sep 2023-Apr 2024)",
-    )
-    return parser.parse_args(args)
+def require_inputs(stops_csv):
+    if not stops_csv.is_file():
+        raise FileNotFoundError(f"Stops input file not found: {stops_csv}.")
+    if not NEIGHBORHOODS_CSV.is_file():
+        raise FileNotFoundError(f"Neighborhood input file not found: {NEIGHBORHOODS_CSV}.")
 
 
 def main(args=None):
     config = parse_args(args)
-    big_csv = STAGING_DIR / stops_filename(config.year)
+    stops_csv = STAGING_DIR / stops_filename(config.year)
     output_csv = OUTPUT_DIR / merged_stops_filename(config.year)
     try:
-        if not big_csv.is_file():
-            raise FileNotFoundError(f"Stops input file not found: {big_csv}.")
-        if not NEIGHBORHOODS_CSV.is_file():
-            raise FileNotFoundError(
-                f"Neighborhood input file not found: {NEIGHBORHOODS_CSV}."
-            )
-
-        lookup, invalid_count, invalid_coordinate_count = match_stops(
-            big_csv, NEIGHBORHOODS_CSV
-        )
+        require_inputs(stops_csv)
+        lookup, _invalid_polygons, _invalid_coordinates = match_stops(stops_csv, NEIGHBORHOODS_CSV)
         output_csv.parent.mkdir(parents=True, exist_ok=True)
         lookup.to_csv(output_csv, index=False)
     except (OSError, KeyError, ValueError) as error:
-        report_failure("Stop Neighborhood Merger", error)
+        report_failure(OPERATION, error)
         sys.exit(1)
+    report_success(OPERATION, f"{output_csv.name} was merged successfully.")
 
-    report_success(
-        "Stop Neighborhood Merger",
-        f"{output_csv.name} was merged successfully.",
-    )
 
 if __name__ == "__main__":
     main()

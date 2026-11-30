@@ -5,8 +5,7 @@
 --   * Transit-Weather-Data-Pipeline writes one CSV per table (except
 --     CategoryLookUp) under data/db/, shaped exactly like the tables below.
 --   * Transit-Weather-DB-Interface loads those files into this schema.
--- The pipeline reads its own copy, contract/schema.sql (next to db-contract.py);
--- keep it in sync with Transit-Weather-DB-Interface/src/main/resources/schema.sql.
+-- The pipeline reads its own copy, contract/schema.sql; keep it in sync with Transit-Weather-DB-Interface/src/main/resources/schema.sql.
 --
 -- CSV contract (enforced by the pipeline's validators):
 --   * Location: data/db/<Table>.csv, or monthly shards data/db/<Table>-YYYY-MM.csv.

@@ -1,5 +1,6 @@
 """Tests for the academic-year transit pipeline."""
 
+import subprocess
 import importlib.util
 import io
 import sys
@@ -24,7 +25,7 @@ _spec.loader.exec_module(transit_pipeline)
 class TestTransitPipeline(TestCase):
     def test_academic_year_months_cross_calendar_years(self):
         self.assertEqual(
-            transit_pipeline.get_academic_year_months(2023),
+            transit_pipeline.academic_year_months(2023),
             [
                 (2023, 9),
                 (2023, 10),
@@ -40,7 +41,7 @@ class TestTransitPipeline(TestCase):
     def test_main_runs_downloader_and_cleaner_for_every_month(self):
         with (
             mock.patch.object(
-                transit_pipeline.subprocess,
+                subprocess,
                 "run",
                 return_value=mock.Mock(returncode=0),
             ) as run,
@@ -64,7 +65,7 @@ class TestTransitPipeline(TestCase):
             / "transit-cleaner.py"
         )
         expected_commands = []
-        for year, month in transit_pipeline.get_academic_year_months(2023):
+        for year, month in transit_pipeline.academic_year_months(2023):
             expected_commands.extend(
                 [
                     [
@@ -93,7 +94,7 @@ class TestTransitPipeline(TestCase):
     def test_main_skips_cleaner_after_failed_download_and_continues(self):
         with (
             mock.patch.object(
-                transit_pipeline.subprocess,
+                subprocess,
                 "run",
                 side_effect=[mock.Mock(returncode=1)]
                 + [mock.Mock(returncode=0) for _ in range(15)],
@@ -113,7 +114,7 @@ class TestTransitPipeline(TestCase):
     def test_main_skips_cleaner_when_downloader_did_not_create_input_file(self):
         with (
             mock.patch.object(
-                transit_pipeline.subprocess,
+                subprocess,
                 "run",
                 return_value=mock.Mock(returncode=0),
             ) as run,

@@ -1,84 +1,37 @@
 #!/usr/bin/env python3
-"""Validate the processed static CSV file (neighborhoods).
+"""Validate the processed datasets that don't depend on the academic year (neighborhoods)."""
 
-Stops and routes depend on the academic year; stops-validator.py and
-routes-validator.py check them.
-"""
-
-import csv
 import sys
 from pathlib import Path
 
-PACKAGE_DIR = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PACKAGE_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils import (
-    has_data_row,
-    NEIGHBORHOOD_DIRS,
-    NEIGHBORHOOD_FILENAME,
-    report_failure,
-    report_success,
-    validate_csv_header,
-)
+from utils.csv_checks import check_csv_file
+from utils.filenames import NEIGHBORHOOD_FILENAME
+from utils.paths import NEIGHBORHOOD_DIRS
+from utils.reporting import report_failure, report_success
 
+OPERATION = "Static CSV Validator"
 NEIGHBORHOOD_DIR = NEIGHBORHOOD_DIRS["processed"]
-REQUIRED_FILES = (
-    (NEIGHBORHOOD_DIR, NEIGHBORHOOD_FILENAME),
-)
-CSV_SCHEMAS = {
-    NEIGHBORHOOD_FILENAME: (("Name", "Location"), False),
-}
+NEIGHBORHOOD_COLUMNS = ("Name", "Location")
 
 
 def validate_static_csv_data(neighborhood_dir=NEIGHBORHOOD_DIR):
-    """Return errors for missing, empty, or invalid static CSV files."""
-    directories = {
-        NEIGHBORHOOD_DIR: Path(neighborhood_dir),
-    }
-    errors = []
-
-    for directory in directories.values():
-        if not directory.is_dir():
-            errors.append(f"Required directory does not exist: {directory}")
-
-    for required_dir, filename in REQUIRED_FILES:
-        directory = directories[required_dir]
-        if not directory.is_dir():
-            continue
-        csv_path = directory / filename
-        if not csv_path.is_file():
-            errors.append(f"Missing required file: {filename} in {directory}")
-            continue
-
-        try:
-            with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
-                reader = csv.reader(csv_file)
-                header = next(reader, None)
-                expected_columns, exact = CSV_SCHEMAS[filename]
-                for schema_error in validate_csv_header(
-                    header, expected_columns, exact
-                ):
-                    errors.append(f"Invalid schema in {filename}: {schema_error}")
-                if not has_data_row(reader):
-                    errors.append(f"No data rows found in {filename}")
-        except (OSError, UnicodeError, csv.Error) as error:
-            errors.append(f"Could not read {filename}: {error}")
-
-    return errors
+    directory = Path(neighborhood_dir)
+    if not directory.is_dir():
+        return [f"Required directory does not exist: {directory}"]
+    csv_path = directory / NEIGHBORHOOD_FILENAME
+    if not csv_path.is_file():
+        return [f"Missing required file: {NEIGHBORHOOD_FILENAME} in {directory}"]
+    return check_csv_file(csv_path, NEIGHBORHOOD_COLUMNS)
 
 
 def main():
-    """Validate the processed static CSV files."""
     errors = validate_static_csv_data()
-
     if errors:
-        report_failure("Static CSV Validator", "; ".join(errors))
+        report_failure(OPERATION, "; ".join(errors))
         return 1
-
-    report_success(
-        "Static CSV Validator",
-        "static datasets passed validation successfully.",
-    )
+    report_success(OPERATION, "static datasets passed validation successfully.")
     return 0
 
 

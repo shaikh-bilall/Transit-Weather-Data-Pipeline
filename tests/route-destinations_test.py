@@ -4,7 +4,8 @@ import tempfile
 from pathlib import Path
 from unittest import TestCase
 
-from db_support import utils, write_csv
+from db_support import write_csv
+from utils import route_destinations
 
 DESTINATIONS = {
     "11": {"Polo Park", "St. Charles", "St. Charles via"},
@@ -17,29 +18,29 @@ DESTINATIONS = {
 
 
 def match(route, destination):
-    return utils.match_route_destination(route, destination, DESTINATIONS)
+    return route_destinations.match_route_destination(route, destination, DESTINATIONS)
 
 
 class TestNormalization(TestCase):
     def test_lowercase_and_leading_to(self):
-        self.assertEqual(utils.normalize_destination("To Downtown"), "downtown")
-        self.assertEqual(utils.normalize_destination("to St. Norbert"), "st norbert")
+        self.assertEqual(route_destinations.normalize_destination("To Downtown"), "downtown")
+        self.assertEqual(route_destinations.normalize_destination("to St. Norbert"), "st norbert")
 
     def test_saint_with_and_without_period(self):
-        self.assertEqual(utils.normalize_destination("St.Charles"), utils.normalize_destination("St Charles"))
+        self.assertEqual(route_destinations.normalize_destination("St.Charles"), route_destinations.normalize_destination("St Charles"))
 
     def test_ampersand_and_and(self):
-        self.assertEqual(utils.normalize_destination("Corydon & Edgeland"), "corydon and edgeland")
+        self.assertEqual(route_destinations.normalize_destination("Corydon & Edgeland"), "corydon and edgeland")
 
     def test_center_and_centre(self):
-        self.assertEqual(utils.normalize_destination("St. Vital Center"), utils.normalize_destination("St. Vital Centre"))
+        self.assertEqual(route_destinations.normalize_destination("St. Vital Center"), route_destinations.normalize_destination("St. Vital Centre"))
 
     def test_punctuation_and_whitespace_collapse(self):
-        self.assertEqual(utils.normalize_destination("  Speers -  Elizabeth "), "speers elizabeth")
+        self.assertEqual(route_destinations.normalize_destination("  Speers -  Elizabeth "), "speers elizabeth")
 
     def test_to_only_dropped_at_the_start(self):
-        self.assertEqual(utils.normalize_destination("Via Sinclair to WalMart"), "via sinclair to walmart")
-        self.assertEqual(utils.normalize_destination("Toronto"), "toronto")
+        self.assertEqual(route_destinations.normalize_destination("Via Sinclair to WalMart"), "via sinclair to walmart")
+        self.assertEqual(route_destinations.normalize_destination("Toronto"), "toronto")
 
 
 class TestMatching(TestCase):
@@ -78,7 +79,7 @@ class TestMatching(TestCase):
         self.assertEqual(match("S401", "School Charter"), ("route not in BusRoute", None))
 
     def test_only_exact_and_partial_are_kept(self):
-        self.assertEqual(utils.DESTINATION_KEPT, ("exact", "partial"))
+        self.assertEqual(route_destinations.DESTINATION_KEPT, ("exact", "partial"))
 
 
 class TestLoad(TestCase):
@@ -89,7 +90,7 @@ class TestLoad(TestCase):
                 ["24", "Unicity", "a"], ["24", "City Hall", "a"], ["BLUE", "Downtown", "a"],
             ])
             self.assertEqual(
-                utils.load_route_destinations(path),
+                route_destinations.load_route_destinations(path),
                 {"24": {"Unicity", "City Hall"}, "BLUE": {"Downtown"}},
             )
 
@@ -97,10 +98,10 @@ class TestLoad(TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "Routes-2023.csv"
             with self.assertRaises(FileNotFoundError):
-                utils.load_route_destinations(path)
+                route_destinations.load_route_destinations(path)
             write_csv(path, ["Route Number"], [["24"]])
             with self.assertRaises(ValueError):
-                utils.load_route_destinations(path)
+                route_destinations.load_route_destinations(path)
 
 
 if __name__ == "__main__":

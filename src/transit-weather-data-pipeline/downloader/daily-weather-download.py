@@ -1,155 +1,64 @@
-"""Download one year of Environment Canada daily weather data."""
+"""Download one calendar year of Environment Canada daily weather."""
 
 import argparse
-import os
-import re
 import sys
-import tempfile
-import urllib.error
-import urllib.request
-from datetime import date
-from email.message import Message
 from pathlib import Path
-from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils import (
-    WEATHER_DAILY_DIRS,
-    build_weather_download_params,
-    report_failure,
-    report_success,
+from utils.cli import check_recorded_year
+from utils.filenames import DAILY_WEATHER_SOURCE_PATTERN, daily_weather_source_glob
+from utils.files import matching_files
+from utils.paths import WEATHER_DAILY_DIRS
+from utils.reporting import describe_status, report_failure, report_success
+from utils.weather_download import (
+    DAILY_TIMEFRAME,
+    DEFAULT_STATION_ID,
+    add_station_argument,
+    check_station_id,
+    download_url,
 )
+from utils.weather_download import download_csv as download_weather_csv
 
-
-BASE_URL = "https://climate.weather.gc.ca/climate_data/bulk_data_e.html"
+OPERATION = "Daily Weather Downloader"
 DATA_DIR = WEATHER_DAILY_DIRS["raw"]
-DEFAULT_STATION_ID = 27174
 
 
 def parse_args(args=None):
-    """Parse command-line arguments for year and station ID."""
     parser = argparse.ArgumentParser(
         description="Download Environment Canada daily weather data for one year."
     )
-    parser.add_argument(
-        "--year",
-        type=int,
-        required=True,
-        help="Year of the data to download (e.g., 2023)",
-    )
-    parser.add_argument(
-        "--station-id",
-        type=int,
-        default=DEFAULT_STATION_ID,
-        help=f"Environment Canada numeric station ID (default: {DEFAULT_STATION_ID})",
-    )
+    parser.add_argument("--year", type=int, required=True, help="Year of the data to download (e.g., 2023)")
+    add_station_argument(parser)
     parsed = parser.parse_args(args)
-
-    if not 1840 <= parsed.year <= date.today().year:
-        parser.error(
-            f"Year must be between 1840 and {date.today().year}, got {parsed.year}."
-        )
-    if parsed.station_id <= 0:
-        parser.error(f"Station ID must be a positive number, got {parsed.station_id}.")
-
+    check_recorded_year(parser, parsed.year)
+    check_station_id(parser, parsed.station_id)
     return parsed
 
 
 def get_download_url(year, station_id=DEFAULT_STATION_ID):
-    """Construct the Environment Canada daily CSV download URL."""
-    params = build_weather_download_params(year, 1, station_id, 2)
-    return f"{BASE_URL}?{urlencode(params)}"
-
-
-def _get_source_filename(headers):
-    """Return the cleaner-compatible CSV filename supplied by ECCC."""
-    content_disposition = headers.get("Content-Disposition", "")
-    message = Message()
-    message["Content-Disposition"] = content_disposition
-    filename = message.get_filename()
-    expected_pattern = r"en_climate_daily_.+_\d{4}_P1D\.csv"
-    if (
-        not filename
-        or Path(filename).name != filename
-        or not re.fullmatch(expected_pattern, filename, re.IGNORECASE)
-    ):
-        raise ValueError(
-            "The response did not provide a cleaner-compatible daily CSV filename."
-        )
-    return filename
+    return download_url(year, 1, station_id, DAILY_TIMEFRAME)
 
 
 def download_csv(url, dest_dir=DATA_DIR):
-    """Download the CSV to dest_dir using the filename supplied by ECCC."""
-    dest_dir = Path(dest_dir)
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    return download_weather_csv(url, dest_dir, DAILY_WEATHER_SOURCE_PATTERN, "daily")
 
-    try:
-        with urllib.request.urlopen(url) as response:
-            filename = _get_source_filename(response.headers)
-            dest_path = dest_dir / filename
-            if dest_path.exists():
-                return dest_path, "skipped"
-            content = response.read()
-    except urllib.error.HTTPError as error:
-        raise RuntimeError(
-            f"HTTP {error.code} while downloading: {error.reason}"
-        ) from error
-    except urllib.error.URLError as error:
-        raise RuntimeError(f"Network failure: {error.reason}") from error
-    except ValueError as error:
-        raise RuntimeError(str(error)) from error
 
-    if not content:
-        raise RuntimeError("The server returned an empty CSV response.")
-
-    temporary_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=dest_dir,
-            prefix=f".{filename}.",
-            suffix=".part",
-            delete=False,
-        ) as temporary_file:
-            temporary_path = Path(temporary_file.name)
-            temporary_file.write(content)
-        os.replace(temporary_path, dest_path)
-    except OSError as error:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
-        raise RuntimeError(f"Could not save {filename}: {error}") from error
-
-    return dest_path, "downloaded"
+def download_year(year, station_id, dest_dir):
+    existing = matching_files(dest_dir, daily_weather_source_glob(year))
+    if existing:
+        return existing[0], "skipped"
+    return download_csv(get_download_url(year, station_id), dest_dir)
 
 
 def main(args=None):
-    """Download and report one daily CSV year."""
     config = parse_args(args)
     try:
-        dest_dir = Path(DATA_DIR)
-        existing_files = sorted(
-            path
-            for path in dest_dir.glob(
-                f"en_climate_daily_*_{config.year}_P1D.csv"
-            )
-            if path.is_file()
-        )
-        if existing_files:
-            destination = existing_files[0]
-            status = "skipped"
-        else:
-            url = get_download_url(config.year, config.station_id)
-            destination, status = download_csv(url, dest_dir)
+        destination, status = download_year(config.year, config.station_id, Path(DATA_DIR))
     except (OSError, RuntimeError, ValueError) as error:
-        report_failure("Daily Weather Downloader", error)
+        report_failure(OPERATION, error)
         sys.exit(1)
-
-    if status == "skipped":
-        message = f"{destination.name} is already available."
-    else:
-        message = f"{destination.name} was downloaded successfully."
-    report_success("Daily Weather Downloader", message)
+    report_success(OPERATION, describe_status(destination, status))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 """Tests for the neighborhood downloader without requiring network access."""
 
+import urllib.error
+import urllib.request
 import importlib.util
 import io
 import tempfile
@@ -39,7 +41,7 @@ class TestDownloadData(TestCase):
                 Path(destination).write_text("Name,Location\nCentral,polygon\n")
 
             with mock.patch.object(
-                neighborhood_download.urllib.request,
+                urllib.request,
                 "urlretrieve",
                 side_effect=save_csv,
             ) as retrieve:
@@ -68,7 +70,7 @@ class TestDownloadData(TestCase):
             existing_file.write_text("existing data")
 
             with mock.patch.object(
-                neighborhood_download.urllib.request, "urlretrieve"
+                urllib.request, "urlretrieve"
             ) as retrieve:
                 path, status = neighborhood_download.download_data(processed_dir)
 

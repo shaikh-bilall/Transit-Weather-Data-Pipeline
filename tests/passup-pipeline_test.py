@@ -1,5 +1,7 @@
 """Tests for the academic-year pass-up pipeline."""
 
+import calendar
+import subprocess
 import importlib.util
 import io
 import sys
@@ -24,7 +26,7 @@ _spec.loader.exec_module(passup_pipeline)
 class TestPassupPipeline(TestCase):
     def test_academic_year_months_cross_calendar_years(self):
         self.assertEqual(
-            passup_pipeline.get_academic_year_months(2023),
+            passup_pipeline.academic_year_months(2023),
             [
                 (2023, 9),
                 (2023, 10),
@@ -40,7 +42,7 @@ class TestPassupPipeline(TestCase):
     def test_main_downloads_neighborhood_and_passups_then_cleans_and_merges(self):
         with (
             mock.patch.object(
-                passup_pipeline.subprocess,
+                subprocess,
                 "run",
                 return_value=mock.Mock(returncode=0),
             ) as run,
@@ -63,8 +65,8 @@ class TestPassupPipeline(TestCase):
             [sys.executable, str(neighborhood_downloader)],
             [sys.executable, str(downloader), "--year", "2023"],
         ]
-        for year, month in passup_pipeline.get_academic_year_months(2023):
-            abbreviation = passup_pipeline.MONTH_ABBR[month]
+        for year, month in passup_pipeline.academic_year_months(2023):
+            abbreviation = calendar.month_abbr[month]
             expected.extend(
                 [
                     [
@@ -93,7 +95,7 @@ class TestPassupPipeline(TestCase):
     def test_main_skips_monthly_steps_after_failed_download(self):
         with (
             mock.patch.object(
-                passup_pipeline.subprocess,
+                subprocess,
                 "run",
                 side_effect=[mock.Mock(returncode=0), mock.Mock(returncode=1)],
             ) as run,
@@ -109,14 +111,14 @@ class TestPassupPipeline(TestCase):
         original_require_file = passup_pipeline.require_file
         missing_path = Path("missing-neighborhood-dir") / "Neighborhoods.csv"
 
-        def require_file(path, label):
+        def require_file(path):
             if path == missing_path:
-                return original_require_file(path, label)
+                return original_require_file(path)
             return True
 
         with (
             mock.patch.object(
-                passup_pipeline.subprocess,
+                subprocess,
                 "run",
                 return_value=mock.Mock(returncode=0),
             ) as run,

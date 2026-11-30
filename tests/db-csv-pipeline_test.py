@@ -1,5 +1,6 @@
 """Tests for the academic-year data/db/ exporter."""
 
+import calendar
 import io
 import tempfile
 from contextlib import redirect_stdout
@@ -16,7 +17,7 @@ class TestDbCsvPipeline(TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.passup_dir = Path(self.temp_dir.name)
         for year, month in MONTHS:
-            name = f"PassUp-{pipeline.MONTH_ABBR[month]}-{year}-Route-Resolved.csv"
+            name = f"PassUp-{calendar.month_abbr[month]}-{year}-Route-Resolved.csv"
             (self.passup_dir / name).write_text("x\n", encoding="utf-8")
         self.patch = mock.patch.dict(pipeline.PASSUP_DIRS, {"processed": self.passup_dir})
         self.patch.start()
@@ -29,7 +30,7 @@ class TestDbCsvPipeline(TestCase):
         statuses = statuses or {}
         calls = []
 
-        def fake_run(script, arguments, label):
+        def fake_run(script, arguments):
             calls.append((script.name, tuple(arguments)))
             return statuses.get((script.name, tuple(arguments)), 0)
 

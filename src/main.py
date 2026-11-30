@@ -5,8 +5,8 @@ Run from anywhere with:
 
     python src/main.py
 
-The CLI orchestrates the existing exporter and validator scripts. It does not
-modify them; it selects the scripts to run and reports their status.
+The menu runs the exporter, validator and deleter scripts as separate processes
+and reports which of them failed.
 """
 
 from __future__ import annotations
@@ -91,7 +91,6 @@ tables). Only data/processed and data/db are needed after downloading.
 
 
 def run_script(script: Path, args: list[str], label: str) -> bool:
-    """Run an existing pipeline script from the project root."""
     if not script.exists():
         print(f"\n  Error: script not found: {script}")
         return False
@@ -139,7 +138,6 @@ def parse_year_range(value: str) -> tuple[int, int]:
 
 
 def ask_year_range() -> tuple[int, int]:
-    """Prompt until the user enters a valid inclusive-exclusive year range."""
     while True:
         try:
             return parse_year_range(
@@ -155,7 +153,6 @@ def run_script_suite(
     start_year: int,
     end_year: int,
 ) -> bool:
-    """Run each year-independent or year-specific script in the given order."""
     failures = []
     print(f"\n{operation} for academic-year range {start_year}-{end_year}")
 
@@ -178,7 +175,6 @@ def run_script_suite(
 
 
 def run_exporters(start_year: int, end_year: int) -> bool:
-    """Run every exporter in static, transit, weather, pass-up, and database order."""
     return run_script_suite(
         "Download",
         [
@@ -196,7 +192,6 @@ def run_exporters(start_year: int, end_year: int) -> bool:
 
 
 def run_validators(start_year: int, end_year: int) -> bool:
-    """Run every validator in static, transit, weather, pass-up, and database order."""
     return run_script_suite(
         "Validation",
         [
@@ -214,25 +209,21 @@ def run_validators(start_year: int, end_year: int) -> bool:
 
 
 def download_flow() -> None:
-    """Prompt for a year range and run all exporters."""
     start_year, end_year = ask_year_range()
     run_exporters(start_year, end_year)
 
 
 def validation_flow() -> None:
-    """Prompt for a year range and run all validators."""
     start_year, end_year = ask_year_range()
     run_validators(start_year, end_year)
 
 
 def delete_flow() -> bool:
-    """Delete every file under data/ except data/processed and data/db."""
     print("\nDeleting unused data (everything under data/ except data/processed and data/db)")
     return run_script(UNUSED_DATA_DELETER, [], "Unused data deleter")
 
 
 def main() -> int:
-    """Run the interactive download, validation, and help menu."""
     print("Transit & Weather Data Pipeline")
     print("=" * 32)
 

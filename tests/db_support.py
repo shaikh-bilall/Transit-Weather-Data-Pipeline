@@ -1,7 +1,7 @@
 """Shared helpers for the data/db/ tests (not a test module itself).
 
-The tests read the real contract, contract/schema.sql in this repository, so
-they check the writers and the validator against the interface itself.
+The tests read the real contract, contract/schema.sql, so they check the writers
+and the validator against the interface itself.
 """
 
 import importlib.machinery
@@ -13,11 +13,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_DIR = PROJECT_ROOT / "src" / "transit-weather-data-pipeline"
 sys.path.insert(0, str(PACKAGE_DIR))
 
-import utils  # noqa: E402
+from utils.paths import DB_SCHEMA_SQL  # noqa: E402
 
-utils.load_db_contract()  # registers contract/db-contract.py as db_contract
-
-SCHEMA_SQL = utils.DB_SCHEMA_SQL
+SCHEMA_SQL = DB_SCHEMA_SQL
 
 ACADEMIC_YEAR = 2023
 MONTHS = [(2023, 9), (2023, 10), (2023, 11), (2023, 12), (2024, 1), (2024, 2), (2024, 3), (2024, 4)]
