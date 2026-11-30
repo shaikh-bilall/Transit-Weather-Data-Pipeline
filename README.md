@@ -35,47 +35,11 @@ Choose an option from the menu:
 - `h` — show help
 - `q` — quit
 
-For downloads or validation, enter the requested year range in `yyyy-yyyy` format. Each year is the starting year of an academic year that runs from September through the following April. The range includes the first year and excludes the second year; for example, `2023-2024` selects only the academic year starting in 2023, and `2022-2024` selects the academic years starting in 2022 and 2023.
+For downloads or validation, enter the requested year range in `yyyy-yyyy` format. Each year is the starting year of an academic year that runs from September through the following April. The range includes the first year and excludes the second year; for example, `2023-2024` selects only the academic year starting in 2023, and `2022-2024` selects the academic years starting in 2022 and 2023. It is recommended to validate the downloaded files after all downloads are completed. If a provider rejects a download, check your internet connection and retry. Files already downloaded are skipped.
 
-## Data
+## Data and external services
 
-Data files are intentionally not included in the repository. Download the required data first using the menu's download option. Downloaded and processed files are written under `data/`, including `data/processed/`.
-
-## Database tables (`data/db/`)
-
-The last download step writes one CSV per database table under `data/db/`, for [Transit-Weather-DB-Interface](../Transit-Weather-DB-Interface) to load. The tables' shape is set by that project's `src/main/resources/schema.sql`, which is the interface between the two projects. This pipeline reads it (it must be checked out next to this project) and never keeps its own copy. If the schema changes, the writers stop with a message naming the table instead of writing the old shape.
-
-| File | Table | Source |
-|---|---|---|
-| `Neighborhood.csv` | Neighborhood | `processed/neighborhood/Neighborhoods.csv` |
-| `BusStop.csv` | BusStop | `processed/stops/Stops-With-Neighborhoods.csv` (GTFS archive 2025-04-13, the last before the June 2025 network change) |
-| `BusRoute.csv`, `StoppedAt.csv` | BusRoute, StoppedAt | every month of transit written so far; RouteName from `processed/routes/Routes.csv` |
-| `TimeAndWeather-YYYY-MM.csv` | TimeAndWeather | `processed/weather/Hourly-Weather-<Mon>-<YYYY>-With-Snow.csv` |
-| `Performance-YYYY-MM.csv` | Performance | `processed/transit/Transit-<Month>-<YYYY>.csv` |
-| `PassUp-YYYY-MM.csv` | PassUp | `processed/passup/PassUp-<Mon>-<YYYY>-Route-Resolved.csv` |
-
-The contract:
-
-- Files are UTF-8 with no byte-order mark, comma-separated with RFC 4180 quoting, and `\n` line endings.
-- The header is the table's columns from `schema.sql`. `TimeAndWeather.Category` is left out because a database trigger sets it, and there is no `CategoryLookUp.csv` because the database owns that table.
-- An empty field is NULL. Dates are `YYYY-MM-DD`, times are 24-hour `HH:MM:SS`, and hourly time points are `HH:00:00`.
-- Academic years are added one at a time. Each year writes its own monthly shards and extends `BusRoute.csv` and `StoppedAt.csv` without removing earlier years' rows. Re-running a year is harmless.
-- Every transit row is written to Performance. Source rows that differ only in Row ID become identical rows; the database project drops those when it loads them, and the validator only counts them in a note. Rows that differ only in Deviation are distinct and all kept.
-
-**Pass-up routes.** Pass-ups name destinations the way bus signs do ("To Downtown"), while BusRoute uses trip destinations ("Downtown"). `cleaner/passup-route-normalizer.py` resolves each label to one destination of the **same route number**. It tries an exact match after text normalization first, then whole-word containment, then the nearest stop the route serves. Whatever is left is looked up in the reviewed mapping [`mappings/passup-route-destinations.csv`](src/transit-weather-data-pipeline/mappings/passup-route-destinations.csv), where every entry needs a justification. A label is never replaced with an empty value. An unresolved label keeps its original text and is reported with its route and count, and validation fails until the mapping covers it. The resolved file keeps the original label, the rule used and the nearest stop, for traceability.
-
-**Validation.** `validator/db-csv-validator.py` checks every point of the contract for the requested academic years:
-
-- file names, shard placement and stray files
-- encoding and headers
-- types, formats, lengths and NULLs
-- primary keys and UNIQUE columns across shards
-- every foreign key against the other `data/db/` files
-- hourly time points, the PassUp route both-or-neither rule and coordinate ranges
-
-Problems are reported as file, line(s) and reason. Routes and stops take part in StoppedAt partially: a stop or route with no StoppedAt row is allowed.
-
-## External services
+Data files are intentionally not included in the repository. Download the required data using the menu's download option. Downloaded and processed files are written under `data/`, including `data/processed/`. The CSV files for loading data into the database are written to `data/db/`.
 
 Downloads depend on external providers, including Environment Canada, Winnipeg Open Data, Winnipeg Transit GTFS, and the hosted transit archive. Provider outages, unavailable data for a requested period, or changes to a provider's URL or response format can cause a download or processing step to fail, even when your internet connection works. Such provider errors are an expected limitation; check the requested period and try again later if a service is unavailable.
 
