@@ -12,6 +12,7 @@ PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import (
+    has_data_row,
     NEIGHBORHOOD_DIRS,
     NEIGHBORHOOD_FILENAME,
     ROUTES_DIRS,
@@ -30,11 +31,6 @@ CSV_SCHEMAS = {
     "Routes.csv": (("Route ID", "Route Type"), False),
     NEIGHBORHOOD_FILENAME: (("Name", "Location"), False),
 }
-
-
-def has_data_row(rows):
-    """Return whether a CSV has a nonblank data row."""
-    return any(any(value.strip() for value in row) for row in rows)
 
 
 def validate_static_csv_data(

@@ -10,6 +10,7 @@ PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import (
+    has_data_row,
     ACADEMIC_YEAR_MONTH_ABBR as MONTH_ABBR,
     WEATHER_DIRS,
     report_failure,
@@ -50,11 +51,6 @@ def get_academic_year_months(year):
     return [(year, month) for month in range(9, 13)] + [
         (year + 1, month) for month in range(1, 5)
     ]
-
-
-def has_data_row(rows):
-    """Return whether a CSV has a nonblank data row."""
-    return any(any(value.strip() for value in row) for row in rows)
 
 
 def validate_weather_data(year, weather_dir=WEATHER_DIR):

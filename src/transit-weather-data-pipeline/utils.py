@@ -217,6 +217,11 @@ def report_failure(operation: str, error: object) -> None:
     print(f"{operation} Failure: {message}")
 
 
+def has_data_row(rows):
+    """Return whether a CSV has a nonblank data row."""
+    return any(any(value.strip() for value in row) for row in rows)
+
+
 def validate_csv_header(header, expected_columns, exact=False):
     """Return schema errors for a CSV header and its expected columns."""
     if header is None:

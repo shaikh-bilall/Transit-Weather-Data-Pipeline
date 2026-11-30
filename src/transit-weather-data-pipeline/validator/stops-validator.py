@@ -10,6 +10,7 @@ PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
 from utils import (
+    has_data_row,
     STOPS_DIRS,
     merged_stops_filename,
     report_failure,
@@ -41,11 +42,6 @@ def parse_args(args=None):
         help="Starting year of the academic year (e.g., 2023 for Sep 2023-Apr 2024)",
     )
     return parser.parse_args(args)
-
-
-def has_data_row(rows):
-    """Return whether a CSV has a nonblank data row."""
-    return any(any(value.strip() for value in row) for row in rows)
 
 
 def validate_stops_data(year, staging_dir=STAGING_STOPS_DIR, processed_dir=STOPS_DIR):
