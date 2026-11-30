@@ -54,6 +54,10 @@ observations and daily snow-on-ground data for September-April.
 Transit (Winnipeg Open Data) contains monthly on-time performance data.
   Final files: data/processed/transit/Transit-<Month>-<Year>.csv
 
+Stops (Winnipeg Transit GTFS) come from the archive in effect when each academic
+year starts (its Fall schedule), matched to neighborhoods.
+  Final files: data/processed/stops/Stops-With-Neighborhoods-<Year>.csv
+
 Pass-up data contains transit pass-up information matched to neighborhoods.
   Final files: data/processed/passup/PassUp-<Mon>-<Year>-by-Neighborhood.csv
 
@@ -161,6 +165,7 @@ def run_exporters(start_year: int, end_year: int) -> bool:
         "Download",
         [
             ("Static exporter", EXPORTER_DIR / "static-csv-pipeline.py", False),
+            ("Stops exporter", EXPORTER_DIR / "stops-pipeline.py", True),
             ("Transit exporter", EXPORTER_DIR / "transit-pipeline.py", True),
             ("Weather exporter", EXPORTER_DIR / "weather-pipeline.py", True),
             ("Pass-up exporter", EXPORTER_DIR / "passup-pipeline.py", True),
@@ -177,6 +182,7 @@ def run_validators(start_year: int, end_year: int) -> bool:
         "Validation",
         [
             ("Static validator", VALIDATOR_DIR / "static-csv-validator.py", False),
+            ("Stops validator", VALIDATOR_DIR / "stops-validator.py", True),
             ("Transit validator", VALIDATOR_DIR / "transit-validator.py", True),
             ("Weather validator", VALIDATOR_DIR / "weather-validator.py", True),
             ("Pass-up validator", VALIDATOR_DIR / "passup-validator.py", True),

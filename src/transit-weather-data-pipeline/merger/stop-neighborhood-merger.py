@@ -1,3 +1,5 @@
+import argparse
+
 import pandas as pd
 import geopandas as gpd
 import sys
@@ -11,15 +13,17 @@ from utils import (
     NEIGHBORHOOD_DIRS,
     NEIGHBORHOOD_FILENAME,
     STOPS_DIRS,
+    merged_stops_filename,
     report_failure,
     report_success,
+    stops_filename,
 )
 
 STOP_CSV_DTYPES = {"Stop Number": str}
 
-BIG_CSV = STOPS_DIRS["staging"] / "Stops.csv"
+STAGING_DIR = STOPS_DIRS["staging"]
 NEIGHBORHOODS_CSV = NEIGHBORHOOD_DIRS["processed"] / NEIGHBORHOOD_FILENAME
-OUTPUT_CSV = STOPS_DIRS["processed"] / "Stops-With-Neighborhoods.csv"
+OUTPUT_DIR = STOPS_DIRS["processed"]
 CHUNK_SIZE = 500_000
 
 STOP_COL = "Stop Number"
@@ -104,27 +108,43 @@ def match_stops(stops_csv, neighborhoods_csv):
     return lookup, invalid_count, invalid_coordinate_count
 
 
-def main():
+def parse_args(args=None):
+    parser = argparse.ArgumentParser(
+        description="Match an academic year's stops to Winnipeg neighborhoods."
+    )
+    parser.add_argument(
+        "--year",
+        type=int,
+        required=True,
+        help="Starting year of the academic year (e.g., 2023 for Sep 2023-Apr 2024)",
+    )
+    return parser.parse_args(args)
+
+
+def main(args=None):
+    config = parse_args(args)
+    big_csv = STAGING_DIR / stops_filename(config.year)
+    output_csv = OUTPUT_DIR / merged_stops_filename(config.year)
     try:
-        if not BIG_CSV.is_file():
-            raise FileNotFoundError(f"Stops input file not found: {BIG_CSV}.")
+        if not big_csv.is_file():
+            raise FileNotFoundError(f"Stops input file not found: {big_csv}.")
         if not NEIGHBORHOODS_CSV.is_file():
             raise FileNotFoundError(
                 f"Neighborhood input file not found: {NEIGHBORHOODS_CSV}."
             )
 
         lookup, invalid_count, invalid_coordinate_count = match_stops(
-            BIG_CSV, NEIGHBORHOODS_CSV
+            big_csv, NEIGHBORHOODS_CSV
         )
-        OUTPUT_CSV.parent.mkdir(parents=True, exist_ok=True)
-        lookup.to_csv(OUTPUT_CSV, index=False)
+        output_csv.parent.mkdir(parents=True, exist_ok=True)
+        lookup.to_csv(output_csv, index=False)
     except (OSError, KeyError, ValueError) as error:
         report_failure("Stop Neighborhood Merger", error)
         sys.exit(1)
 
     report_success(
         "Stop Neighborhood Merger",
-        f"{Path(OUTPUT_CSV).name} was merged successfully.",
+        f"{output_csv.name} was merged successfully.",
     )
 
 if __name__ == "__main__":

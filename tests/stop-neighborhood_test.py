@@ -45,26 +45,22 @@ class TestStopNeighborhood(TestCase):
             processed_dir = root / "processed" / "stops"
             staging_dir = root / "staging" / "stops"
             neighborhoods_csv = root / "Neighborhoods.csv"
-            output_csv = processed_dir / "Stops-With-Neighborhoods.csv"
+            output_csv = processed_dir / "Stops-With-Neighborhoods-2023.csv"
 
             stops_txt.write_text(
                 "stop_id,stop_name,stop_lat,stop_lon\n", encoding="utf-8"
             )
-            stops_download.convert_stops_to_csv(stops_txt, staging_dir)
+            stops_download.union_stops_to_csv([("2023-09-03", stops_txt)], 2023, staging_dir)
             neighborhoods_csv.write_text("Name,Location\n", encoding="utf-8")
 
             with (
-                mock.patch.object(
-                    stop_neighborhood,
-                    "BIG_CSV",
-                    staging_dir / "Stops.csv",
-                ),
+                mock.patch.object(stop_neighborhood, "STAGING_DIR", staging_dir),
                 mock.patch.object(
                     stop_neighborhood, "NEIGHBORHOODS_CSV", neighborhoods_csv
                 ),
-                mock.patch.object(stop_neighborhood, "OUTPUT_CSV", output_csv),
+                mock.patch.object(stop_neighborhood, "OUTPUT_DIR", processed_dir),
             ):
-                stop_neighborhood.main()
+                stop_neighborhood.main(["--year", "2023"])
 
             output = pd.read_csv(output_csv)
 
@@ -87,11 +83,11 @@ class TestStopNeighborhood(TestCase):
             processed_dir = root / "processed" / "stops"
             staging_dir = root / "staging" / "stops"
             neighborhoods_csv = root / "Neighborhoods.csv"
-            stops_csv = staging_dir / "Stops.csv"
-            output_csv = processed_dir / "Stops-With-Neighborhoods.csv"
+            stops_csv = staging_dir / "Stops-2023.csv"
+            output_csv = processed_dir / "Stops-With-Neighborhoods-2023.csv"
 
-            stops_download.convert_stops_to_csv(
-                self._write_stops(stops_txt), staging_dir
+            stops_download.union_stops_to_csv(
+                [("2023-09-03", self._write_stops(stops_txt))], 2023, staging_dir
             )
             neighborhoods_csv.write_text(
                 "Name,Location\n"
@@ -103,29 +99,21 @@ class TestStopNeighborhood(TestCase):
             )
 
             with (
-                mock.patch.object(stop_neighborhood, "BIG_CSV", stops_csv),
+                mock.patch.object(stop_neighborhood, "STAGING_DIR", staging_dir),
                 mock.patch.object(
                     stop_neighborhood, "NEIGHBORHOODS_CSV", neighborhoods_csv
                 ),
-                mock.patch.object(stop_neighborhood, "OUTPUT_CSV", output_csv),
+                mock.patch.object(stop_neighborhood, "OUTPUT_DIR", processed_dir),
             ):
-                stop_neighborhood.main()
+                stop_neighborhood.main(["--year", "2023"])
 
             output = pd.read_csv(output_csv, dtype={"Stop Number": str})
             self.assertTrue(stops_csv.is_file())
-            self.assertFalse((processed_dir / "Stops.csv").exists())
+            self.assertFalse((processed_dir / "Stops-2023.csv").exists())
 
-        self.assertEqual(output_csv.name, "Stops-With-Neighborhoods.csv")
         self.assertEqual(output_csv.parent.name, "stops")
-        self.assertEqual(
-            stop_neighborhood.BIG_CSV,
-            stop_neighborhood.STOPS_DIRS["staging"] / "Stops.csv",
-        )
-        self.assertEqual(
-            stop_neighborhood.OUTPUT_CSV,
-            stop_neighborhood.STOPS_DIRS["processed"]
-            / "Stops-With-Neighborhoods.csv",
-        )
+        self.assertEqual(stop_neighborhood.STAGING_DIR, stop_neighborhood.STOPS_DIRS["staging"])
+        self.assertEqual(stop_neighborhood.OUTPUT_DIR, stop_neighborhood.STOPS_DIRS["processed"])
         self.assertEqual(
             list(output.columns),
             [

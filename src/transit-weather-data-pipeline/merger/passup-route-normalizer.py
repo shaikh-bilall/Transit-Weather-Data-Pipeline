@@ -18,8 +18,9 @@ text, is marked "unresolved", and is reported (exit code 2); the data/db/
 validator then fails on its BusRoute reference until the user decides.
 
 The destinations and stops are those of the same academic year's Performance
-data (data/staging/db/Route-Stops-YYYY-MM.csv), so the result doesn't depend on
-which other years are loaded. The original label is kept in the output.
+data (data/staging/db/Route-Stops-YYYY-MM.csv), with that year's stop locations
+(data/processed/stops/Stops-With-Neighborhoods-<Year>.csv), so the result
+doesn't depend on which other years are loaded. The original label is kept in the output.
 """
 
 import argparse
@@ -38,6 +39,7 @@ from utils import (
     PASSUP_DIRS,
     PASSUP_ROUTE_MAPPING_CSV,
     STOPS_DIRS,
+    merged_stops_filename,
     report_failure,
     report_success,
 )
@@ -45,7 +47,7 @@ from utils import (
 INPUT_DIR = PASSUP_DIRS["processed"]
 OUTPUT_DIR = PASSUP_DIRS["processed"]
 ROUTE_STOPS_DIR = DB_DIRS["staging"]
-STOPS_CSV = STOPS_DIRS["processed"] / "Stops-With-Neighborhoods.csv"
+STOPS_DIR = STOPS_DIRS["processed"]
 
 ROUTE_NUMBER_COLUMN = "Route Number"
 ROUTE_DESTINATION_COLUMN = "Route Destination"
@@ -366,13 +368,14 @@ def main(args=None):
 
     input_path = INPUT_DIR / input_filename(config.year, config.month)
     output_path = OUTPUT_DIR / output_filename(config.year, config.month)
+    stops_csv = STOPS_DIR / merged_stops_filename(academic_year)
     try:
         if not input_path.is_file():
             raise FileNotFoundError(f"Pass-up input file not found: {input_path}.")
-        if not STOPS_CSV.is_file():
-            raise FileNotFoundError(f"Stops input file not found: {STOPS_CSV}.")
+        if not stops_csv.is_file():
+            raise FileNotFoundError(f"Stops input file not found: {stops_csv}.")
         triples = load_route_stops(ROUTE_STOPS_DIR, academic_year)
-        context = RouteContext(triples, load_stop_coordinates(STOPS_CSV))
+        context = RouteContext(triples, load_stop_coordinates(stops_csv))
         curated = load_curated_mapping(PASSUP_ROUTE_MAPPING_CSV)
         rules, unresolved = normalize_passups(input_path, output_path, context, curated)
     except (OSError, ValueError, KeyError, csv.Error) as error:

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Validate the staged and processed static CSV files."""
+"""Validate the processed static CSV files (routes and neighborhoods).
+
+Stops depend on the academic year; stops-validator.py checks them.
+"""
 
 import csv
 import sys
@@ -12,39 +15,20 @@ from utils import (
     NEIGHBORHOOD_DIRS,
     NEIGHBORHOOD_FILENAME,
     ROUTES_DIRS,
-    STOPS_DIRS,
     report_failure,
     report_success,
     validate_csv_header,
 )
 
-STOPS_DIR = STOPS_DIRS["processed"]
-STAGING_STOPS_DIR = STOPS_DIRS["staging"]
 ROUTES_DIR = ROUTES_DIRS["processed"]
 NEIGHBORHOOD_DIR = NEIGHBORHOOD_DIRS["processed"]
 REQUIRED_FILES = (
-    (STAGING_STOPS_DIR, "Stops.csv"),
     (ROUTES_DIR, "Routes.csv"),
     (NEIGHBORHOOD_DIR, NEIGHBORHOOD_FILENAME),
-    (STOPS_DIR, "Stops-With-Neighborhoods.csv"),
 )
 CSV_SCHEMAS = {
-    "Stops.csv": (
-        ("Stop Number", "Stop Name", "Latitude", "Longitude"),
-        False,
-    ),
     "Routes.csv": (("Route ID", "Route Type"), False),
     NEIGHBORHOOD_FILENAME: (("Name", "Location"), False),
-    "Stops-With-Neighborhoods.csv": (
-        (
-            "Stop Number",
-            "Stop Name",
-            "Neighborhood Name",
-            "Longitude",
-            "Latitude",
-        ),
-        True,
-    ),
 }
 
 
@@ -54,15 +38,11 @@ def has_data_row(rows):
 
 
 def validate_static_csv_data(
-    stops_dir=STOPS_DIR,
     neighborhood_dir=NEIGHBORHOOD_DIR,
     routes_dir=ROUTES_DIR,
-    staging_stops_dir=STAGING_STOPS_DIR,
 ):
     """Return errors for missing, empty, or invalid static CSV files."""
     directories = {
-        STOPS_DIR: Path(stops_dir),
-        STAGING_STOPS_DIR: Path(staging_stops_dir),
         ROUTES_DIR: Path(routes_dir),
         NEIGHBORHOOD_DIR: Path(neighborhood_dir),
     }
@@ -99,7 +79,7 @@ def validate_static_csv_data(
 
 
 def main():
-    """Validate the staged and processed static CSV files."""
+    """Validate the processed static CSV files."""
     errors = validate_static_csv_data()
 
     if errors:

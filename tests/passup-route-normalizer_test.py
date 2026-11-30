@@ -239,7 +239,7 @@ class TestFiles(TestCase):
 
     def test_main_exits_2_and_reports_unresolved_labels(self):
         self.write_route_stops()
-        stops = self.root / "stops.csv"
+        stops = self.root / "stops" / "Stops-With-Neighborhoods-2023.csv"
         write_csv(stops, ["Stop Number", "Stop Name", "Neighborhood Name", "Longitude", "Latitude"],
                   [[s, "x", "N", lon, lat] for s, (lon, lat) in STOPS.items()])
         passups = self.root / "passup"
@@ -252,7 +252,7 @@ class TestFiles(TestCase):
             mock.patch.object(normalizer, "INPUT_DIR", passups),
             mock.patch.object(normalizer, "OUTPUT_DIR", passups),
             mock.patch.object(normalizer, "ROUTE_STOPS_DIR", self.root / "staging"),
-            mock.patch.object(normalizer, "STOPS_CSV", stops),
+            mock.patch.object(normalizer, "STOPS_DIR", stops.parent),
             redirect_stdout(output),
             self.assertRaises(SystemExit) as exit_info,
         ):

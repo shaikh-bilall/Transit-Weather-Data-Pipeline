@@ -39,49 +39,99 @@ class WriterTestCase(TestCase):
         self.temp_dir.cleanup()
 
 
+STOP_HEADER = ["Stop Number", "Stop Name", "Neighborhood Name", "Longitude", "Latitude"]
+
+
 @requires_schema
 class TestStaticWriter(WriterTestCase):
-    def write_sources(self, neighborhood="Downtown"):
+    def setUp(self):
+        super().setUp()
+        self.stops_dir = self.root / "stops"
+
+    def write_neighborhoods(self):
         neighborhoods = self.root / "Neighborhoods.csv"
         neighborhoods.write_text(
-            '﻿"ID","Name","Location"\n"1288","Downtown","MULTIPOLYGON (((-97.1 49.8, -97.2 49.8, -97.1 49.8)))"\n',
+            '\ufeff"ID","Name","Location"\n"1288","Downtown","MULTIPOLYGON (((-97.1 49.8, -97.2 49.8, -97.1 49.8)))"\n',
             encoding="utf-8",
         )
-        stops = self.root / "Stops-With-Neighborhoods.csv"
-        write_csv(stops, ["Stop Number", "Stop Name", "Neighborhood Name", "Longitude", "Latitude"], [
-            ["00123", "Northbound Main at Broadway", neighborhood, "-97.13951848252839", "49.87126079164335"],
-        ])
-        return neighborhoods, stops
+        return neighborhoods
+
+    def write_year(self, year, rows):
+        write_csv(self.stops_dir / f"Stops-With-Neighborhoods-{year}.csv", STOP_HEADER, rows)
+
+    def write(self):
+        return static_writer.write_static_tables(
+            SCHEMA_SQL, self.write_neighborhoods(), self.stops_dir, self.db_dir
+        )
+
+    def bus_stops(self):
+        return read_rows(self.db_dir / "BusStop.csv")
 
     def test_writes_both_tables_in_schema_shape(self):
-        neighborhoods, stops = self.write_sources()
-        counts = static_writer.write_static_tables(SCHEMA_SQL, neighborhoods, stops, self.db_dir)
+        self.write_year(2023, [["00123", "Northbound Main at Broadway", "Downtown", "-97.13951848252839", "49.87126079164335"]])
+        counts, years = self.write()
 
         self.assertEqual(counts, {"Neighborhood": 1, "BusStop": 1})
+        self.assertEqual(years, [2023])
         self.assertEqual(read_rows(self.db_dir / "Neighborhood.csv"), [
             ["Name", "NeighborhoodID", "Polygon"],
             ["Downtown", "1288", "MULTIPOLYGON (((-97.1 49.8, -97.2 49.8, -97.1 49.8)))"],
         ])
-        self.assertEqual(read_rows(self.db_dir / "BusStop.csv"), [
+        self.assertEqual(self.bus_stops(), [
             ["StopNumber", "StopName", "Latitude", "Longitude", "NeighborhoodName"],
             ["00123", "Northbound Main at Broadway", "49.87126079164335", "-97.13951848252839", "Downtown"],
         ])
         self.assertFalse((self.db_dir / "Neighborhood.csv").read_bytes().startswith(b"\xef\xbb\xbf"))
 
-    def test_stop_without_neighborhood_is_written_not_dropped(self):
-        neighborhoods, stops = self.write_sources(neighborhood="")
-        static_writer.write_static_tables(SCHEMA_SQL, neighborhoods, stops, self.db_dir)
-        self.assertEqual(read_rows(self.db_dir / "BusStop.csv")[1][4], "")
+    def test_bus_stop_is_the_union_of_every_year_with_the_newest_winning(self):
+        self.write_year(2022, [
+            ["10001", "Old name", "Downtown", "-97.10", "49.80"],
+            ["20002", "Retired in 2023", "Downtown", "-97.20", "49.90"],
+        ])
+        self.write_year(2023, [
+            ["10001", "New name", "Downtown", "-97.11", "49.81"],
+            ["30003", "Opened in 2023", "Downtown", "-97.30", "49.95"],
+        ])
+        _counts, years = self.write()
+        self.assertEqual(years, [2022, 2023])
+        self.assertEqual(self.bus_stops()[1:], [
+            ["10001", "New name", "49.81", "-97.11", "Downtown"],
+            ["20002", "Retired in 2023", "49.90", "-97.20", "Downtown"],
+            ["30003", "Opened in 2023", "49.95", "-97.30", "Downtown"],
+        ])
 
-    def test_missing_source_is_an_error(self):
+    def test_stops_already_in_bus_stop_are_kept(self):
+        self.write_year(2022, [["20002", "Only in 2022", "Downtown", "-97.20", "49.90"]])
+        self.write()
+        (self.stops_dir / "Stops-With-Neighborhoods-2022.csv").unlink()
+        self.write_year(2023, [["30003", "Only in 2023", "Downtown", "-97.30", "49.95"]])
+        self.write()
+        self.assertEqual([row[0] for row in self.bus_stops()[1:]], ["20002", "30003"])
+
+    def test_other_files_in_the_stops_directory_are_ignored(self):
+        self.write_year(2023, [["1", "A", "Downtown", "-97.1", "49.8"]])
+        write_csv(self.stops_dir / "Stops-With-Neighborhoods.csv", STOP_HEADER, [["2", "B", "Downtown", "0", "0"]])
+        self.write()
+        self.assertEqual([row[0] for row in self.bus_stops()[1:]], ["1"])
+
+    def test_stop_without_neighborhood_is_written_not_dropped(self):
+        self.write_year(2023, [["00123", "Stop", "", "-97.1", "49.8"]])
+        self.write()
+        self.assertEqual(self.bus_stops()[1][4], "")
+
+    def test_no_yearly_stops_is_an_error(self):
         with self.assertRaises(FileNotFoundError):
-            static_writer.write_static_tables(SCHEMA_SQL, self.root / "none.csv", self.root / "none.csv", self.db_dir)
+            self.write()
+
+    def test_missing_neighborhoods_is_an_error(self):
+        self.write_year(2023, [["1", "A", "Downtown", "-97.1", "49.8"]])
+        with self.assertRaises(FileNotFoundError):
+            static_writer.write_static_tables(SCHEMA_SQL, self.root / "none.csv", self.stops_dir, self.db_dir)
 
     def test_missing_source_column_is_an_error(self):
-        neighborhoods, stops = self.write_sources()
-        write_csv(stops, ["Stop Number", "Stop Name"], [["1", "x"]])
+        write_csv(self.stops_dir / "Stops-With-Neighborhoods-2023.csv", ["Stop Number", "Stop Name"], [["1", "x"]])
         with self.assertRaises(ValueError):
-            static_writer.write_static_tables(SCHEMA_SQL, neighborhoods, stops, self.db_dir)
+            self.write()
 
 
 @requires_schema

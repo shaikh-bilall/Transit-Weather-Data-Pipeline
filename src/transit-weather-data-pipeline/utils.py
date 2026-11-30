@@ -17,6 +17,34 @@ STOPS_DIRS = {
     "processed": DATA_DIR / "processed" / "stops",
 }
 
+# An academic year's stops are the union of the GTFS archives around it: the
+# previous Summer, its Fall, and the next Summer, so stops opened or retired
+# during the year are covered. A stop in several archives takes the newest.
+# Keyed by the starting year of the academic year; None means no archive for
+# that season is published (https://wtlivewpg.com/Pages/gtfs/).
+GTFS_STOP_SEASONS = ("Previous Summer", "Fall", "Next Summer")
+GTFS_STOP_ARCHIVES = {
+    2019: ("2019-06-16", "2019-09-01", "2020-08-02"),
+    2020: ("2020-08-02", "2020-09-06", "2021-06-20"),
+    2021: ("2021-06-20", "2021-09-05", "2022-06-19"),
+    2022: ("2022-06-19", "2022-09-04", "2023-06-18"),
+    2023: ("2023-06-18", "2023-09-03", None),  # no Summer 2024 archive
+    # No Summer 2024 archive; Summer 2025 (2025-06-29) is the first feed of
+    # the Primary Transit Network overhaul, so it is left out.
+    2024: (None, "2024-09-01", None),
+}
+
+
+def stops_filename(year):
+    """Staged stops of an academic year's GTFS archive."""
+    return f"Stops-{year}.csv"
+
+
+def merged_stops_filename(year):
+    """Processed stops of an academic year, matched to neighborhoods."""
+    return f"Stops-With-Neighborhoods-{year}.csv"
+
+
 ROUTES_DIRS = {
     "raw": DATA_DIR / "raw" / "routes",
     "staging": DATA_DIR / "staging" / "routes",

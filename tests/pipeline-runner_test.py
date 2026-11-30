@@ -42,6 +42,8 @@ class TestYearRangeFlows(TestCase):
             [(call.args[0].name, call.args[1]) for call in run_script.call_args_list],
             [
                 ("static-csv-pipeline.py", []),
+                ("stops-pipeline.py", ["2022"]),
+                ("stops-pipeline.py", ["2023"]),
                 ("transit-pipeline.py", ["2022"]),
                 ("transit-pipeline.py", ["2023"]),
                 ("weather-pipeline.py", ["2022"]),
@@ -63,6 +65,7 @@ class TestYearRangeFlows(TestCase):
             [(call.args[0].name, call.args[1]) for call in run_script.call_args_list],
             [
                 ("static-csv-pipeline.py", []),
+                ("stops-pipeline.py", ["2023"]),
                 ("transit-pipeline.py", ["2023"]),
                 ("weather-pipeline.py", ["2023"]),
                 ("passup-pipeline.py", ["2023"]),
@@ -95,6 +98,8 @@ class TestYearRangeFlows(TestCase):
             [(call.args[0].name, call.args[1]) for call in run_script.call_args_list],
             [
                 ("static-csv-validator.py", []),
+                ("stops-validator.py", ["2022"]),
+                ("stops-validator.py", ["2023"]),
                 ("transit-validator.py", ["2022"]),
                 ("transit-validator.py", ["2023"]),
                 ("weather-validator.py", ["2022"]),
@@ -116,6 +121,7 @@ class TestYearRangeFlows(TestCase):
             [(call.args[0].name, call.args[1]) for call in run_script.call_args_list],
             [
                 ("static-csv-validator.py", []),
+                ("stops-validator.py", ["2023"]),
                 ("transit-validator.py", ["2023"]),
                 ("weather-validator.py", ["2023"]),
                 ("passup-validator.py", ["2023"]),
@@ -170,6 +176,8 @@ class TestYearRangeFlows(TestCase):
     def test_every_listed_script_exists(self):
         for script in (
             pipeline_main.EXPORTER_DIR / "db-csv-pipeline.py",
+            pipeline_main.EXPORTER_DIR / "stops-pipeline.py",
+            pipeline_main.VALIDATOR_DIR / "stops-validator.py",
             pipeline_main.VALIDATOR_DIR / "db-csv-validator.py",
         ):
             with self.subTest(script=script.name):
