@@ -10,7 +10,6 @@ from db_support import (
     SCHEMA_SQL,
     build_valid_db,
     load_script,
-    requires_schema,
     write_csv,
 )
 
@@ -22,7 +21,6 @@ PASSUP_HEADER = ["PassUpID", "PassUpType", "Date", "PassUpTime", "Time", "Longit
 WEATHER_HEADER = ["Date", "Time", "Temperature", "SnowOnGround", "WindChill", "Precipitation"]
 
 
-@requires_schema
 class TestDbCsvValidator(TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()

@@ -1,7 +1,7 @@
 """The data/db/ CSV contract shared with Transit-Weather-DB-Interface.
 
-The table shapes are read from the database project's ``schema.sql`` (the source
-of truth) by executing its DDL in an in-memory SQLite database and reading the
+The table shapes are read from ``contract/schema.sql`` (this repository's copy
+of the database schema) by executing its DDL in an in-memory SQLite database and reading the
 catalog, so columns, types, NOT NULL, primary keys, UNIQUE constraints and
 foreign keys are never copied into Python. The rules that the DDL cannot express
 (file layout, encoding, value formats, hourly time points and the CHECKs) are

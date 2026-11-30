@@ -4,12 +4,11 @@ import tempfile
 from pathlib import Path
 from unittest import TestCase
 
-from db_support import SCHEMA_SQL, requires_schema
+from db_support import SCHEMA_SQL
 
-import db_contract
+import db_contract  # contract/db-contract.py, registered by db_support
 
 
-@requires_schema
 class TestSchemaReading(TestCase):
     @classmethod
     def setUpClass(cls):

@@ -80,7 +80,7 @@ Pass-up data contains transit pass-up information matched to neighborhoods.
   Final files: data/processed/passup/PassUp-<Mon>-<Year>-by-Neighborhood.csv
 
 Database tables are written last, one CSV per table, shaped by the database
-project's schema.sql (Transit-Weather-DB-Interface/src/main/resources/).
+schema in src/transit-weather-data-pipeline/contract/schema.sql.
   Final files: data/db/<Table>.csv and monthly shards data/db/<Table>-YYYY-MM.csv
 
 Files are organized under data/raw (downloaded source files), data/staging
@@ -93,7 +93,7 @@ tables). Only data/processed and data/db are needed after downloading.
 def run_script(script: Path, args: list[str], label: str) -> bool:
     """Run an existing pipeline script from the project root."""
     if not script.exists():
-        print(f"\n  Error: script not found: {display_path(script)}")
+        print(f"\n  Error: script not found: {script}")
         return False
 
     print(f"\n> {label}")

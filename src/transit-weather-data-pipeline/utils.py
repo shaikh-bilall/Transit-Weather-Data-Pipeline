@@ -1,5 +1,8 @@
 import csv
+import importlib.machinery
+import importlib.util
 import re
+import sys
 import urllib.error
 import urllib.request
 import zipfile
@@ -338,22 +341,39 @@ NEIGHBORHOOD_DIRS = {
 NEIGHBORHOOD_FILENAME = "Neighborhoods.csv"
 
 # The data/db/ output: one CSV per database table (or monthly shards), shaped by
-# the database project's schema.sql. Staging holds per-month route/stop lists.
+# contract/schema.sql. Staging holds per-month route/stop lists.
 DB_DIRS = {
     "staging": DATA_DIR / "staging" / "db",
     "processed": DATA_DIR / "db",
 }
 
-# The interface between this project and Transit-Weather-DB-Interface. The
-# database project's copy is the source of truth; it is read, never copied.
-DB_SCHEMA_SQL = (
-    PROJECT_ROOT.parent
-    / "Transit-Weather-DB-Interface"
-    / "src"
-    / "main"
-    / "resources"
-    / "schema.sql"
-)
+# The interface between this project and Transit-Weather-DB-Interface lives in
+# this repository, under contract/: schema.sql (the table shapes) and
+# db-contract.py (the rules the DDL can't express). Nothing outside the repo is read.
+CONTRACT_DIR = Path(__file__).resolve().parent / "contract"
+DB_SCHEMA_SQL = CONTRACT_DIR / "schema.sql"
+DB_CONTRACT_PY = CONTRACT_DIR / "db-contract.py"
+
+
+def load_db_contract():
+    """Load contract/db-contract.py and register it as the module ``db_contract``.
+
+    The file name has a hyphen, so it can't be imported directly. After this call
+    ``import db_contract`` / ``from db_contract import ...`` work as usual.
+    """
+    module = sys.modules.get("db_contract")
+    if module is not None:
+        return module
+    loader = importlib.machinery.SourceFileLoader("db_contract", str(DB_CONTRACT_PY))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["db_contract"] = module
+    try:
+        loader.exec_module(module)
+    except BaseException:
+        del sys.modules["db_contract"]
+        raise
+    return module
 
 
 MONTH_ABBR = {

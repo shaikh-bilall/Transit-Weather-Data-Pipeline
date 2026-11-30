@@ -20,6 +20,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from utils import load_db_contract
+
+load_db_contract()  # registers contract/db-contract.py as db_contract
+
 from db_contract import (
     as_float_field,
     check_mapping,
@@ -79,7 +83,7 @@ def parse_args(args=None):
         "--schema",
         type=Path,
         default=DB_SCHEMA_SQL,
-        help="schema.sql of Transit-Weather-DB-Interface (default: sibling project)",
+        help="schema.sql to write against (default: contract/schema.sql)",
     )
     return parser.parse_args(args)
 

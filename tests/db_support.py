@@ -1,14 +1,12 @@
 """Shared helpers for the data/db/ tests (not a test module itself).
 
-The tests read the real contract, Transit-Weather-DB-Interface's schema.sql, so
-they check the writers and the validator against the interface itself. They are
-skipped, with a reason, when that project isn't checked out next to this one.
+The tests read the real contract, contract/schema.sql in this repository, so
+they check the writers and the validator against the interface itself.
 """
 
 import importlib.machinery
 import importlib.util
 import sys
-import unittest
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -17,12 +15,9 @@ sys.path.insert(0, str(PACKAGE_DIR))
 
 import utils  # noqa: E402
 
-SCHEMA_SQL = utils.DB_SCHEMA_SQL
+utils.load_db_contract()  # registers contract/db-contract.py as db_contract
 
-requires_schema = unittest.skipUnless(
-    SCHEMA_SQL.is_file(),
-    f"the database project's schema.sql is not at {SCHEMA_SQL}",
-)
+SCHEMA_SQL = utils.DB_SCHEMA_SQL
 
 ACADEMIC_YEAR = 2023
 MONTHS = [(2023, 9), (2023, 10), (2023, 11), (2023, 12), (2024, 1), (2024, 2), (2024, 3), (2024, 4)]

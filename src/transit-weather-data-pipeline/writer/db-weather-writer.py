@@ -11,6 +11,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from utils import load_db_contract
+
+load_db_contract()  # registers contract/db-contract.py as db_contract
+
 from db_contract import (
     as_float_field,
     check_mapping,

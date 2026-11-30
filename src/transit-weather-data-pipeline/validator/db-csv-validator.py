@@ -28,6 +28,10 @@ from pathlib import Path
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE_DIR))
 
+from utils import load_db_contract
+
+load_db_contract()  # registers contract/db-contract.py as db_contract
+
 from db_contract import (
     BOM,
     BOTH_OR_NEITHER,

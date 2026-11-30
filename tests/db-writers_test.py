@@ -7,7 +7,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import TestCase, mock
 
-from db_support import SCHEMA_SQL, load_script, requires_schema, write_csv
+from db_support import SCHEMA_SQL, load_script, write_csv
 
 static_writer = load_script("writer/db-static-writer.py")
 weather_writer = load_script("writer/db-weather-writer.py")
@@ -50,7 +50,6 @@ class WriterTestCase(TestCase):
 STOP_HEADER = ["Stop Number", "Stop Name", "Neighborhood Name", "Longitude", "Latitude"]
 
 
-@requires_schema
 class TestStaticWriter(WriterTestCase):
     def setUp(self):
         super().setUp()
@@ -202,7 +201,6 @@ class TestStaticWriter(WriterTestCase):
             self.write()
 
 
-@requires_schema
 class TestWeatherWriter(WriterTestCase):
     def write_source(self, rows):
         path = self.root / weather_writer.input_filename(2023, 9)
@@ -233,7 +231,6 @@ def transit_row(row_id, stop, route, destination, date="2023-09-01", time="06:31
     return [row_id, stop, route, "Route name", destination, "Weekday", date, time, deviation, "0", "0"]
 
 
-@requires_schema
 class TestTransitWriter(WriterTestCase):
     def setUp(self):
         super().setUp()
@@ -402,7 +399,6 @@ class TestTransitWriter(WriterTestCase):
         self.assertIn("24 'Polo Park' x2 (no match)", text)
 
 
-@requires_schema
 class TestPassupWriter(WriterTestCase):
     def setUp(self):
         super().setUp()
