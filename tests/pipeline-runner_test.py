@@ -1,19 +1,13 @@
 """Tests for the pipeline CLI dispatcher."""
 
-import importlib.util
 import io
-import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import TestCase, mock
 
-_project_root = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location(
-    "pipeline_main", _project_root / "src" / "main.py"
-)
-pipeline_main = importlib.util.module_from_spec(_spec)
-sys.modules[_spec.name] = pipeline_main
-_spec.loader.exec_module(pipeline_main)
+from support import PROJECT_ROOT, load_script
+
+pipeline_main = load_script(PROJECT_ROOT / "src" / "main.py", "pipeline_main")
 
 
 class TestYearRangeFlows(TestCase):

@@ -1,0 +1,315 @@
+"""Tests for the Environment Canada weather downloaders."""
+
+import urllib.error
+import urllib.request
+import io
+import tempfile
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import TestCase, mock
+from urllib.parse import parse_qs, urlsplit
+
+from support import load_script
+
+daily_download = load_script("downloader/daily-weather-download.py")
+hourly_download = load_script("downloader/hourly-weather-download.py")
+
+
+class TestDailyParseArgs(TestCase):
+    def test_default_data_directory_comes_from_weather_directory_map(self):
+        self.assertEqual(
+            daily_download.DATA_DIR,
+            daily_download.WEATHER_DAILY_DIRS["raw"],
+        )
+
+    def test_station_id_defaults_to_27174(self):
+        args = daily_download.parse_args(["--year", "2023"])
+
+        self.assertEqual(args.year, 2023)
+        self.assertEqual(args.station_id, 27174)
+
+    def test_custom_station_id(self):
+        args = daily_download.parse_args(["--year", "2023", "--station-id", "12345"])
+
+        self.assertEqual(args.station_id, 12345)
+
+    def test_invalid_year_is_rejected(self):
+        with self.assertRaises(SystemExit):
+            daily_download.parse_args(["--year", "0"])
+
+    def test_non_numeric_station_id_is_rejected(self):
+        with self.assertRaises(SystemExit):
+            daily_download.parse_args(["--year", "2023", "--station-id", "station"])
+
+
+class TestDailyDownloadUrl(TestCase):
+    def test_url_requests_selected_year_station_and_daily_timeframe(self):
+        url = daily_download.get_download_url(2023, 12345)
+        query = parse_qs(urlsplit(url).query)
+
+        self.assertEqual(query["format"], ["csv"])
+        self.assertEqual(query["stationID"], ["12345"])
+        self.assertEqual(query["Year"], ["2023"])
+        self.assertEqual(query["Month"], ["1"])
+        self.assertEqual(query["Day"], ["1"])
+        self.assertEqual(query["timeframe"], ["2"])
+
+
+class TestDailyDownloadCsv(TestCase):
+    def _response(self, content=b"Longitude (x),Climate ID\n-97.25,502S001\n"):
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = content
+        response.headers = {
+            "Content-Disposition": (
+                'attachment; filename="en_climate_daily_MB_502S001_2023_P1D.csv"'
+            )
+        }
+        return response
+
+    def test_saves_csv_using_source_filename(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with mock.patch.object(
+                urllib.request, "urlopen", return_value=self._response()
+            ):
+                destination, status = daily_download.download_csv(
+                    "https://example.com/data.csv", Path(tmpdir)
+                )
+
+            self.assertEqual(status, "downloaded")
+            self.assertEqual(
+                destination.name,
+                "en_climate_daily_MB_502S001_2023_P1D.csv",
+            )
+            self.assertEqual(
+                destination.read_bytes(),
+                b"Longitude (x),Climate ID\n-97.25,502S001\n",
+            )
+
+    def test_existing_file_is_skipped(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            destination = Path(tmpdir) / "en_climate_daily_MB_502S001_2023_P1D.csv"
+            destination.write_bytes(b"existing")
+            response = self._response()
+            with mock.patch.object(
+                urllib.request, "urlopen", return_value=response
+            ):
+                result, status = daily_download.download_csv(
+                    "https://example.com/data.csv", Path(tmpdir)
+                )
+
+            self.assertEqual(result, destination)
+            self.assertEqual(status, "skipped")
+            self.assertEqual(destination.read_bytes(), b"existing")
+            response.read.assert_not_called()
+
+    def test_main_skips_existing_file_without_http_request(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            destination = Path(tmpdir) / "en_climate_daily_MB_502S001_2023_P1D.csv"
+            destination.write_bytes(b"existing")
+            response = self._response()
+            with mock.patch.object(daily_download, "DATA_DIR", Path(tmpdir)):
+                with mock.patch.object(
+                    urllib.request, "urlopen", return_value=response
+                ) as urlopen:
+                    with redirect_stdout(output := io.StringIO()):
+                        daily_download.main(["--year", "2023"])
+
+            urlopen.assert_not_called()
+            self.assertEqual(
+                output.getvalue(),
+                "Daily Weather Downloader Success: "
+                "en_climate_daily_MB_502S001_2023_P1D.csv is already available.\n",
+            )
+
+    def test_http_error_is_reported_without_partial_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            error = urllib.error.HTTPError(
+                "https://example.com/data.csv", 404, "Not Found", {}, None
+            )
+            with mock.patch.object(
+                urllib.request, "urlopen", side_effect=error
+            ):
+                output = io.StringIO()
+                with redirect_stdout(output), self.assertRaisesRegex(
+                    RuntimeError, "HTTP 404"
+                ):
+                    daily_download.download_csv("https://example.com/data.csv", Path(tmpdir))
+
+            self.assertEqual(output.getvalue(), "")
+            self.assertEqual(list(Path(tmpdir).iterdir()), [])
+
+    def test_network_error_during_response_read_leaves_no_file(self):
+        response = self._response()
+        response.read.side_effect = urllib.error.URLError(
+            "Connection refused"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with mock.patch.object(
+                urllib.request, "urlopen", return_value=response
+            ):
+                output = io.StringIO()
+                with redirect_stdout(output), self.assertRaisesRegex(
+                    RuntimeError, "Network failure"
+                ):
+                    daily_download.download_csv("https://example.com/data.csv", Path(tmpdir))
+
+            self.assertEqual(output.getvalue(), "")
+            self.assertEqual(list(Path(tmpdir).iterdir()), [])
+
+
+class TestHourlyParseArgs(TestCase):
+    def test_default_data_directory_comes_from_weather_directory_map(self):
+        self.assertEqual(
+            hourly_download.DATA_DIR,
+            hourly_download.WEATHER_HOURLY_DIRS["raw"],
+        )
+
+    def test_station_id_defaults_to_27174(self):
+        args = hourly_download.parse_args(["--year", "2023", "--month", "7"])
+
+        self.assertEqual(args.year, 2023)
+        self.assertEqual(args.month, 7)
+        self.assertEqual(args.station_id, 27174)
+
+    def test_custom_station_id(self):
+        args = hourly_download.parse_args(
+            ["--year", "2023", "--month", "7", "--station-id", "12345"]
+        )
+
+        self.assertEqual(args.station_id, 12345)
+
+    def test_month_out_of_range_is_rejected(self):
+        for month in ("0", "13"):
+            with self.subTest(month=month), self.assertRaises(SystemExit):
+                hourly_download.parse_args(["--year", "2023", "--month", month])
+
+    def test_invalid_year_is_rejected(self):
+        with self.assertRaises(SystemExit):
+            hourly_download.parse_args(["--year", "0", "--month", "7"])
+
+
+class TestHourlyDownloadUrl(TestCase):
+    def test_url_requests_selected_period_station_and_hourly_timeframe(self):
+        url = hourly_download.get_download_url(2023, 7, 12345)
+        query = parse_qs(urlsplit(url).query)
+
+        self.assertEqual(query["format"], ["csv"])
+        self.assertEqual(query["stationID"], ["12345"])
+        self.assertEqual(query["Year"], ["2023"])
+        self.assertEqual(query["Month"], ["7"])
+        self.assertEqual(query["Day"], ["1"])
+        self.assertEqual(query["timeframe"], ["1"])
+
+
+class TestHourlyDownloadCsv(TestCase):
+    def _response(self, content=b"Longitude (x),Climate ID\n-97.25,502S001\n"):
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = content
+        response.headers = {
+            "Content-Disposition": (
+                'attachment; filename="en_climate_hourly_MB_502S001_07-2023_P1H.csv"'
+            )
+        }
+        return response
+
+    def test_saves_csv_using_source_filename(self):
+        content = b"Longitude (x),Climate ID\n-97.25,502S001\n"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with mock.patch.object(
+                urllib.request,
+                "urlopen",
+                return_value=self._response(content),
+            ):
+                destination, status = hourly_download.download_csv(
+                    "https://example.com/data.csv", Path(tmpdir)
+                )
+
+            self.assertEqual(status, "downloaded")
+            self.assertEqual(
+                destination.name,
+                "en_climate_hourly_MB_502S001_07-2023_P1H.csv",
+            )
+            self.assertEqual(destination.read_bytes(), content)
+
+    def test_existing_file_is_skipped(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            destination = Path(tmpdir) / "en_climate_hourly_MB_502S001_07-2023_P1H.csv"
+            destination.write_bytes(b"existing")
+            response = self._response()
+            with mock.patch.object(
+                urllib.request, "urlopen", return_value=response
+            ):
+                result, status = hourly_download.download_csv(
+                    "https://example.com/data.csv", Path(tmpdir)
+                )
+
+            self.assertEqual(result, destination)
+            self.assertEqual(status, "skipped")
+            self.assertEqual(destination.read_bytes(), b"existing")
+            response.read.assert_not_called()
+
+    def test_main_skips_existing_file_without_http_request(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            destination = Path(tmpdir) / "en_climate_hourly_MB_502S001_07-2023_P1H.csv"
+            destination.write_bytes(b"existing")
+            response = self._response()
+            with mock.patch.object(hourly_download, "DATA_DIR", Path(tmpdir)):
+                with mock.patch.object(
+                    urllib.request, "urlopen", return_value=response
+                ) as urlopen:
+                    with redirect_stdout(output := io.StringIO()):
+                        hourly_download.main(["--year", "2023", "--month", "7"])
+
+            urlopen.assert_not_called()
+            self.assertEqual(
+                output.getvalue(),
+                "Hourly Weather Downloader Success: "
+                "en_climate_hourly_MB_502S001_07-2023_P1H.csv is already available.\n",
+            )
+
+    def test_http_error_is_reported_without_partial_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            error = urllib.error.HTTPError(
+                "https://example.com/data.csv", 503, "Unavailable", {}, None
+            )
+            with mock.patch.object(
+                urllib.request, "urlopen", side_effect=error
+            ):
+                output = io.StringIO()
+                with redirect_stdout(output), self.assertRaisesRegex(
+                    RuntimeError, "HTTP 503"
+                ):
+                    hourly_download.download_csv(
+                        "https://example.com/data.csv", Path(tmpdir)
+                    )
+
+            self.assertEqual(output.getvalue(), "")
+            self.assertEqual(list(Path(tmpdir).iterdir()), [])
+
+    def test_network_error_during_response_read_leaves_no_file(self):
+        response = self._response()
+        response.read.side_effect = urllib.error.URLError(
+            "Connection refused"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with mock.patch.object(
+                urllib.request, "urlopen", return_value=response
+            ):
+                output = io.StringIO()
+                with redirect_stdout(output), self.assertRaisesRegex(
+                    RuntimeError, "Network failure"
+                ):
+                    hourly_download.download_csv(
+                        "https://example.com/data.csv", Path(tmpdir)
+                    )
+
+            self.assertEqual(output.getvalue(), "")
+            self.assertEqual(list(Path(tmpdir).iterdir()), [])
+
+
+if __name__ == "__main__":
+    import unittest
+
+    unittest.main()
