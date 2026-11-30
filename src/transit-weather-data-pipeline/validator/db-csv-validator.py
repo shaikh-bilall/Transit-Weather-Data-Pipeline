@@ -8,11 +8,12 @@ against the other data/db/ files, and the contract's extra rules.
 
 import sys
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from contract.schema import load_schema
+from contract.schema import load_schema, open_schema_database
 from contract.tables import pipeline_tables
 from dbcheck.file_layout import classify_files, validation_targets
 from dbcheck.file_validation import validate_file
@@ -51,11 +52,13 @@ def validate_db_data(year, db_dir=DB_DIR, schema_path=DB_SCHEMA_SQL):
     problems = Problems()
     singles, shards = classify_files(db_dir, tables, problems)
     targets = validation_targets(tables, singles, shards, academic_year_months(year), problems)
-    counts, duplicates = _validate_targets(tables, targets, singles, shards, problems)
+    with closing(open_schema_database(schema_path)) as schema_db:
+        schema_db.isolation_level = None
+        counts, duplicates = _validate_targets(tables, targets, singles, shards, problems, schema_db)
     return problems.messages(), _duplicate_notes(duplicates), dict(counts)
 
 
-def _validate_targets(tables, targets, singles, shards, problems):
+def _validate_targets(tables, targets, singles, shards, problems, schema_db):
     references = collect_references(tables, singles, shards)
     target_paths = {path for _table, path, _period in targets}
     shared = {
@@ -66,7 +69,7 @@ def _validate_targets(tables, targets, singles, shards, problems):
     duplicates = Counter()
     for table, path, period in targets:
         counts[table.name] += validate_file(
-            path, table, references, problems, period, shared[table.name], duplicates
+            path, table, references, problems, period, shared[table.name], duplicates, schema_db
         )
     return counts, duplicates
 

@@ -315,7 +315,9 @@ class TestDbCsvValidator(TestCase):
 
     def test_passup_route_both_or_neither(self):
         self.write_passups([[1, "Full Bus Pass-Up", "2023-09-01", "08:20:00", "08:00:00", "-97.14", "49.89", "11", "", "Downtown"]])
-        self.assertError("PassUp-2023-09.csv", "only some of (RouteNumber, RouteDestination)")
+        self.assertError(
+            "PassUp-2023-09.csv", "breaks the CHECK (RouteNumber IS NULL) = (RouteDestination IS NULL)"
+        )
 
     def test_coordinates_out_of_range(self):
         write_csv(self.db_dir / "BusStop.csv", ["StopNumber", "StopName", "Latitude", "Longitude", "NeighborhoodName"], [

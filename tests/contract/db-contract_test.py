@@ -57,6 +57,10 @@ class TestSchemaReading(TestCase):
         self.assertTrue(self.tables["Performance"].sharded)
         self.assertFalse(self.tables["BusStop"].sharded)
 
+    def test_check_constraints_are_detected(self):
+        self.assertTrue(self.tables["PassUp"].has_check_constraints)
+        self.assertFalse(self.tables["BusStop"].has_check_constraints)
+
 
 class TestSchemaErrors(TestCase):
     def test_missing_schema_file(self):

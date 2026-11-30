@@ -7,13 +7,16 @@ from dbcheck.row_checks import FileContext, build_row_checks
 
 
 def validate_file(
-    path, table, references, problems, period=None, shared_keys=None, duplicates=None
+    path, table, references, problems, period=None, shared_keys=None, duplicates=None,
+    schema_db=None,
 ):
     """Validate one table file and return its row count.
 
     ``references`` maps each foreign key to its referenced key values;
     ``shared_keys`` maps a key to the digests seen in other shards and gains this
     file's; exact duplicate rows are counted in ``duplicates`` by filename.
+    ``schema_db`` is an empty database built from schema.sql, which evaluates
+    the table's CHECK constraints.
     """
     check_encoding(path, problems)
     try:
@@ -24,7 +27,12 @@ def validate_file(
                 return 0
             context = FileContext(path.name, table, header, problems)
             checks = build_row_checks(
-                context, references, period, shared_keys if shared_keys is not None else {}, duplicates
+                context,
+                references,
+                period,
+                shared_keys if shared_keys is not None else {},
+                duplicates,
+                schema_db,
             )
             rows = _check_rows(reader, context, checks)
     except UnicodeDecodeError as error:

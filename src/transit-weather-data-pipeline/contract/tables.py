@@ -31,6 +31,7 @@ class Table:
     primary_key: tuple[str, ...]
     unique: tuple[tuple[str, ...], ...]
     foreign_keys: tuple[ForeignKey, ...]
+    has_check_constraints: bool = False
 
     @property
     def csv_columns(self) -> tuple[str, ...]:

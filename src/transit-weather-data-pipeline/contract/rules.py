@@ -15,10 +15,6 @@ HOURLY_TIME_COLUMNS = {
     ("PassUp", "Time"): "PassUpTime",
 }
 
-# FIXME: SQLite's catalog doesn't expose CHECK constraints, so schema.sql's
-# both-or-neither CHECKs are duplicated here by hand.
-BOTH_OR_NEITHER = {"PassUp": (("RouteNumber", "RouteDestination"),)}
-
 COORDINATE_BOUNDS = {"Latitude": 90.0, "Longitude": 180.0}
 
 CSV_ENCODING = "utf-8"

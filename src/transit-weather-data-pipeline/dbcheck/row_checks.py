@@ -4,7 +4,10 @@ Each check is built for one file (its header, table and shared state) and
 reports into the file's Problems with the row's line number.
 """
 
-from contract.rules import BOTH_OR_NEITHER, COORDINATE_BOUNDS, HOURLY_TIME_COLUMNS, SHARD_DATE_COLUMN
+import sqlite3
+
+from contract.rules import COORDINATE_BOUNDS, HOURLY_TIME_COLUMNS, SHARD_DATE_COLUMN
+from contract.schema import quote_identifier
 from contract.values import hour_of, is_hourly, month_prefix, value_error
 from dbcheck.keys import key_digest
 
@@ -126,16 +129,31 @@ class HourlyCheck:
             self.context.report(f"{self.column} is not the hour of {self.source}", line, f"{value} vs {exact}")
 
 
-class BothOrNeitherCheck:
-    def __init__(self, context, group):
+class CheckConstraintCheck:
+    """schema.sql's CHECK constraints, evaluated by SQLite itself rather than restated in Python."""
+
+    FAILURE = "CHECK constraint failed"
+
+    def __init__(self, context, schema_db):
         self.context = context
-        self.positions = [context.index[c] for c in group]
-        self.names = ", ".join(group)
+        self.schema_db = schema_db
+        columns = ", ".join(quote_identifier(c) for c in context.header)
+        placeholders = ", ".join("?" for _ in context.header)
+        self.insert = (
+            f"INSERT INTO {quote_identifier(context.table.name)} ({columns}) VALUES ({placeholders})"
+        )
 
     def check(self, row, line):
-        set_count = sum(1 for p in self.positions if row[p] != "")
-        if 0 < set_count < len(self.positions):
-            self.context.report(f"has only some of ({self.names}) set; set all or none", line)
+        self.schema_db.execute("SAVEPOINT row_check")
+        try:
+            self.schema_db.execute(self.insert, [None if value == "" else value for value in row])
+        except sqlite3.IntegrityError as error:
+            if str(error).startswith(self.FAILURE):
+                constraint = str(error).removeprefix(self.FAILURE).lstrip(": ")
+                self.context.report(f"breaks the CHECK {constraint}", line)
+        finally:
+            self.schema_db.execute("ROLLBACK TO row_check")
+            self.schema_db.execute("RELEASE row_check")
 
 
 class CoordinateCheck:
@@ -169,7 +187,7 @@ class ShardMonthCheck:
             self.context.report(f"has {SHARD_DATE_COLUMN} outside {self.prefix[:-1]}", line, value)
 
 
-def build_row_checks(context, references, period, shared_keys, duplicates):
+def build_row_checks(context, references, period, shared_keys, duplicates, schema_db=None):
     table = context.table
     checks = [ValueCheck(context), KeyCheck(context, shared_keys, duplicates)]
     checks += [
@@ -182,11 +200,8 @@ def build_row_checks(context, references, period, shared_keys, duplicates):
         for (table_name, column), source in HOURLY_TIME_COLUMNS.items()
         if table_name == table.name and context.has(column) and (source is None or context.has(source))
     ]
-    checks += [
-        BothOrNeitherCheck(context, group)
-        for group in BOTH_OR_NEITHER.get(table.name, ())
-        if context.has(*group)
-    ]
+    if schema_db is not None and table.has_check_constraints:
+        checks.append(CheckConstraintCheck(context, schema_db))
     checks += [
         CoordinateCheck(context, column, bound)
         for column, bound in COORDINATE_BOUNDS.items()
