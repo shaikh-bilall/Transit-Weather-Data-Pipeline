@@ -26,7 +26,7 @@ SCHEDULED_COL = "Scheduled Time"
 LOCATION_COL = "Location"
 ROUTE_NUMBER_COL = "Route Number"
 ROUTE_DESTINATION_COL = "Route Destination"
-CANDIDATE_DELIMITERS = [",", "\t", ";", "|"]
+REQUIRED_COLUMNS = (SCHEDULED_COL, LOCATION_COL, ROUTE_NUMBER_COL, ROUTE_DESTINATION_COL)
 BUFFER_BYTES = 1024 * 1024
 
 
@@ -55,24 +55,6 @@ def parse_input_filename(input_filename):
     return parts[3], month
 
 
-def find_header_and_delimiter(lines):
-    """Consume lines up to and including the header; return (header, delimiter).
-
-    FIXME: the source file can start with junk lines that make csv.Sniffer
-    unreliable, so the header and its delimiter are found by trial parsing.
-    """
-    for raw_line in lines:
-        for delimiter in CANDIDATE_DELIMITERS:
-            try:
-                row = next(csv.reader([raw_line], delimiter=delimiter, quotechar='"'))
-            except csv.Error:
-                continue
-            normalized = [column.strip().lstrip("﻿") for column in row]
-            if SCHEDULED_COL in normalized and LOCATION_COL in normalized:
-                return normalized, delimiter
-    raise RuntimeError(f"Could not find a header containing '{SCHEDULED_COL}' and '{LOCATION_COL}'.")
-
-
 def split_scheduled_time(value):
     scheduled_date, scheduled_time = split_timestamp(value)
     if not scheduled_time:
@@ -82,6 +64,9 @@ def split_scheduled_time(value):
 
 class RowCleaner:
     def __init__(self, header):
+        missing = [column for column in REQUIRED_COLUMNS if column not in header]
+        if missing:
+            raise RuntimeError(f"Missing expected columns: {missing}.")
         self.width = len(header)
         self.scheduled = header.index(SCHEDULED_COL)
         self.location = header.index(LOCATION_COL)
@@ -121,14 +106,15 @@ def clean_file(input_file, output_file):
     with open(
         input_file, "r", encoding="utf-8-sig", errors="replace", newline="", buffering=BUFFER_BYTES
     ) as infile:
-        header, delimiter = find_header_and_delimiter(infile)
+        reader = csv.reader(infile)
+        header = next(reader, None)
+        if not header:
+            raise RuntimeError("The input CSV is empty or has no header row.")
+        header = [column.strip() for column in header]
         cleaner = RowCleaner(header)
         with open(output_file, "w", encoding="utf-8", newline="", buffering=BUFFER_BYTES) as outfile:
-            writer = csv.writer(
-                outfile, delimiter=delimiter, quotechar='"', quoting=csv.QUOTE_MINIMAL, lineterminator="\n"
-            )
+            writer = csv.writer(outfile, lineterminator="\n")
             writer.writerow(cleaner.output_header(header))
-            reader = csv.reader(infile, delimiter=delimiter, quotechar='"')
             writer.writerows(clean_rows(reader, cleaner))
 
 
