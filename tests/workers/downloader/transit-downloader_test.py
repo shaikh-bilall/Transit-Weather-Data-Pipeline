@@ -190,6 +190,12 @@ class TestMain(TestCase):
             "", 404, "Not Found", {}, None
         )
         with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            mock.patch.object(
+                transit_download,
+                "TRANSIT_DIRS",
+                {"raw": Path(tmpdir) / "raw", "staging": Path(tmpdir) / "staging"},
+            ),
             mock.patch.object(
                 urllib.request,
                 "urlretrieve",
