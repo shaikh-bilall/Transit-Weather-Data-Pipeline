@@ -6,12 +6,12 @@ datasets and the database tables are the pipeline's results. Re-exporting a year
 downloads and stages its files again.
 
 Nothing checks that the data was validated first: validate after downloading,
-then delete. Links are removed, never followed.
+then delete. Links are removed, never followed. A read-only file is protected on
+purpose by whoever set it, so it is reported, never forced.
 """
 
 import os
 import shutil
-import stat
 import sys
 from pathlib import Path
 
@@ -57,18 +57,11 @@ def measure(entry):
     return files, size
 
 
-def _make_writable_and_retry(function, path, _error):
-    # FIXME: Windows marks some extracted files read-only, which rmtree can't
-    # delete, so the flag is cleared and the deletion retried.
-    os.chmod(path, stat.S_IWRITE)
-    function(path)
-
-
 def delete_entry(entry):
     if _is_plain_file(entry):
         entry.unlink()
     else:
-        shutil.rmtree(entry, onexc=_make_writable_and_retry)
+        shutil.rmtree(entry)
 
 
 def delete_unused_data(data_dir=DATA_DIR, kept_dirs=KEPT_DIRS):

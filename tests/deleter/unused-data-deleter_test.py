@@ -61,12 +61,14 @@ class TestUnusedDataDeleter(TestCase):
             ([], 0, 0, []),
         )
 
-    def test_read_only_files_are_deleted(self):
+    def test_read_only_files_are_reported_not_forced(self):
         path = self.data / "raw" / "gtfs" / "2023-09-03.zip"
         os.chmod(path, stat.S_IREAD)
-        _deleted, _files, _size, failures = self.delete()
-        self.assertEqual(failures, [])
-        self.assertFalse((self.data / "raw").exists())
+        deleted, _files, _size, failures = self.delete()
+        self.assertTrue(path.exists())
+        self.assertEqual([failure.split(":")[0] for failure in failures], ["raw"])
+        self.assertNotIn("raw", deleted)
+        self.assertFalse((self.data / "staging").exists())
 
     def test_kept_directory_must_be_directly_under_data(self):
         with self.assertRaises(ValueError):
