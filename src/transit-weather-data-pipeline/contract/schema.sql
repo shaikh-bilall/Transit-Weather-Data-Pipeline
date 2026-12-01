@@ -36,12 +36,11 @@
 --     a trigger classifies each TimeAndWeather hour on insert.
 --
 -- SQLite only enforces foreign keys after:  PRAGMA foreign_keys = ON;
--- SQLite-specific syntax to revisit on the move to the remote server:
+-- fixme: SQLite-specific syntax to revisit on the move to the remote server:
 --   "WITHOUT ROWID" (stores Performance in its PK B-tree, about half the disk)
 --   and the trigger body.
 -- =============================================================================
 
--- Drop child tables first, parent tables last.
 DROP TABLE IF EXISTS PassUp;
 DROP TABLE IF EXISTS Performance;
 DROP TABLE IF EXISTS StoppedAt;
@@ -54,15 +53,15 @@ DROP TABLE IF EXISTS CategoryLookUp;
 -- Each category is one continuous interval [StartTime, EndTime) on the 24-hour
 -- clock. An interval with StartTime > EndTime wraps past midnight.
 CREATE TABLE CategoryLookUp (
-    Category    VARCHAR(20) PRIMARY KEY,
+    Category    VARCHAR(20) NOT NULL PRIMARY KEY,
     StartTime   TIME        NOT NULL,
     EndTime     TIME        NOT NULL,
     CHECK (StartTime <> EndTime)
 );
 
 INSERT INTO CategoryLookUp (Category, StartTime, EndTime) VALUES
-    ('Peak',     '08:00:00', '18:00:00'),   -- 8 a.m. to 6 p.m.
-    ('Off-Peak', '18:00:00', '08:00:00');   -- 6 p.m. to 8 a.m., wraps midnight
+    ('Peak',     '08:00:00', '18:00:00'),
+    ('Off-Peak', '18:00:00', '08:00:00');
 
 CREATE TABLE TimeAndWeather (
     Date          DATE        NOT NULL,
@@ -94,13 +93,13 @@ BEGIN
 END;
 
 CREATE TABLE Neighborhood (
-    Name            VARCHAR(100) PRIMARY KEY,
+    Name            VARCHAR(100) NOT NULL PRIMARY KEY,
     NeighborhoodID  INTEGER      NOT NULL UNIQUE,
-    Polygon         TEXT         NOT NULL         -- WKT (MULTI)POLYGON, EPSG:4326
+    Polygon         TEXT         NOT NULL         -- WKT (MULTI)POLYGON in GPS longitude/latitude degrees
 );
 
 CREATE TABLE BusStop (
-    StopNumber       VARCHAR(10)  PRIMARY KEY,
+    StopNumber       VARCHAR(10)  NOT NULL PRIMARY KEY,
     StopName         VARCHAR(150) NOT NULL,
     Latitude         FLOAT        NOT NULL,
     Longitude        FLOAT        NOT NULL,

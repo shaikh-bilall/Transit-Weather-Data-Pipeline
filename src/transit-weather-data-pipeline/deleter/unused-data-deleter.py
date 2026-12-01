@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Delete every file under data/ except data/processed/ and data/db/.
+"""Delete every file under data/ except data/db/.
 
-Raw downloads and staging files are only intermediate steps: the processed
-datasets and the database tables are the pipeline's results. Re-exporting a year
-downloads and stages its files again.
+Raw downloads, staging files and processed datasets are only steps towards the
+database tables, which are the pipeline's result. Re-exporting a year downloads,
+stages and processes its files again.
 
 Nothing checks that the data was validated first: validate after downloading,
 then delete. Links are removed, never followed. A read-only file is protected on
-purpose by whoever set it, so it is reported, never forced.
+purpose by whoever set it, so it is reported, never forced. A read-only folder
+is not: Windows (and OneDrive) set that flag on folders for display purposes, but
+it still blocks removing them, so it is cleared.
 """
 
 import os
 import shutil
+import stat
 import sys
 from pathlib import Path
 
@@ -21,7 +24,7 @@ from utils.paths import DATA_DIR, DB_DIRS
 from utils.reporting import report_failure, report_success
 
 OPERATION = "Unused Data Deleter"
-KEPT_DIRS = (DATA_DIR / "processed", DB_DIRS["processed"])
+KEPT_DIRS = (DB_DIRS["processed"],)
 
 
 def unused_entries(data_dir=DATA_DIR, kept_dirs=KEPT_DIRS):
@@ -57,11 +60,20 @@ def measure(entry):
     return files, size
 
 
+def _remove_read_only_folder(function, path, error):
+    """Retry a folder removal that failed only because the folder is read-only."""
+    attributes = getattr(os.lstat(path), "st_file_attributes", 0)
+    if function is not os.rmdir or not attributes & stat.FILE_ATTRIBUTE_READONLY:
+        raise error
+    os.chmod(path, stat.S_IWRITE, follow_symlinks=False)
+    os.rmdir(path)
+
+
 def delete_entry(entry):
     if _is_plain_file(entry):
         entry.unlink()
     else:
-        shutil.rmtree(entry)
+        shutil.rmtree(entry, onexc=_remove_read_only_folder)
 
 
 def delete_unused_data(data_dir=DATA_DIR, kept_dirs=KEPT_DIRS):
@@ -109,7 +121,7 @@ def main():
         report_failure(OPERATION, f"{summary}; could not delete: {'; '.join(failures)}.")
         return 1
     kept = " and ".join(f"data/{Path(path).name}/" for path in KEPT_DIRS)
-    report_success(OPERATION, f"{summary}; {kept} were kept.")
+    report_success(OPERATION, f"{summary}; {kept} kept.")
     return 0
 
 

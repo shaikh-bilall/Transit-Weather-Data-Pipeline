@@ -46,9 +46,9 @@ Checks the data for the year range you enter and reports any problems.
 
 Delete unused data
 ------------------
-Deletes every file under data/ except data/processed/ and data/db/: the raw
-downloads and intermediate staging files, for every year. It frees disk space;
-re-downloading a year fetches and stages its files again. Validation is not
+Deletes every file under data/ except data/db/: the raw downloads, intermediate
+staging files and processed files, for every year. It frees disk space;
+re-downloading a year fetches, stages and processes its files again. Validation is not
 checked first, so validate after downloading, then delete. Use at your own
 risk: the deleted files cannot be recovered.
 
@@ -85,7 +85,7 @@ schema in src/transit-weather-data-pipeline/contract/schema.sql.
 
 Files are organized under data/raw (downloaded source files), data/staging
 (intermediate files), data/processed (final files), and data/db (database
-tables). Only data/processed and data/db are needed after downloading.
+tables). Only data/db is needed after downloading.
 ================================================================================
 """
 
@@ -219,7 +219,7 @@ def validation_flow() -> None:
 
 
 def delete_flow() -> bool:
-    print("\nDeleting unused data (everything under data/ except data/processed and data/db)")
+    print("\nDeleting unused data (everything under data/ except data/db)")
     return run_script(UNUSED_DATA_DELETER, [], "Unused data deleter")
 
 

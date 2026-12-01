@@ -1,4 +1,4 @@
-"""Tests for the unused-data deleter: everything under data/ but processed/ and db/ goes."""
+"""Tests for the unused-data deleter: everything under data/ but db/ goes."""
 
 import io
 import os
@@ -24,7 +24,7 @@ class TestUnusedDataDeleter(TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.data = Path(self.temp_dir.name) / "data"
-        self.kept = (self.data / "processed", self.data / "db")
+        self.kept = (self.data / "db",)
         touch(self.data / "processed" / "stops" / "Stops-With-Neighborhoods-2023.csv", 10)
         touch(self.data / "db" / "BusStop.csv", 20)
         touch(self.data / "raw" / "gtfs" / "2023-09-03.zip", 100)
@@ -40,16 +40,25 @@ class TestUnusedDataDeleter(TestCase):
     def delete(self):
         return deleter.delete_unused_data(self.data, self.kept)
 
-    def test_defaults_keep_processed_and_db(self):
-        self.assertEqual(deleter.KEPT_DIRS, (paths.DATA_DIR / "processed", paths.DB_DIRS["processed"]))
+    def test_defaults_keep_only_db(self):
+        self.assertEqual(deleter.KEPT_DIRS, (paths.DB_DIRS["processed"],))
 
-    def test_deletes_everything_but_processed_and_db(self):
+    def test_deletes_everything_but_db(self):
         deleted, files, size, failures = self.delete()
-        self.assertEqual(deleted, ["loose-file.txt", "raw", "review", "staging"])
-        self.assertEqual((files, size, failures), (6, 167, []))
-        self.assertEqual(sorted(p.name for p in self.data.iterdir()), ["db", "processed"])
-        self.assertTrue((self.data / "processed" / "stops" / "Stops-With-Neighborhoods-2023.csv").is_file())
+        self.assertEqual(deleted, ["loose-file.txt", "processed", "raw", "review", "staging"])
+        self.assertEqual((files, size, failures), (7, 177, []))
+        self.assertEqual(sorted(p.name for p in self.data.iterdir()), ["db"])
         self.assertTrue((self.data / "db" / "BusStop.csv").is_file())
+
+    def test_read_only_folders_are_deleted(self):
+        folders = [self.data / "raw", self.data / "raw" / "gtfs", self.data / "staging" / "stops"]
+        for folder in folders:
+            os.chmod(folder, stat.S_IREAD)
+        deleted, _files, _size, failures = self.delete()
+        self.assertEqual(failures, [])
+        self.assertIn("raw", deleted)
+        self.assertFalse((self.data / "raw").exists())
+        self.assertFalse((self.data / "staging").exists())
 
     def test_running_again_deletes_nothing(self):
         self.delete()
@@ -72,7 +81,7 @@ class TestUnusedDataDeleter(TestCase):
 
     def test_kept_directory_must_be_directly_under_data(self):
         with self.assertRaises(ValueError):
-            deleter.delete_unused_data(self.data, (self.data / "processed" / "stops",))
+            deleter.delete_unused_data(self.data, (self.data / "db" / "stops",))
 
     def test_a_failure_is_reported_and_the_rest_is_still_deleted(self):
         real = deleter.delete_entry
@@ -84,7 +93,7 @@ class TestUnusedDataDeleter(TestCase):
 
         with mock.patch.object(deleter, "delete_entry", side_effect=flaky):
             deleted, _files, _size, failures = self.delete()
-        self.assertEqual(deleted, ["loose-file.txt", "review", "staging"])
+        self.assertEqual(deleted, ["loose-file.txt", "processed", "review", "staging"])
         self.assertEqual(failures, ["raw: in use"])
         self.assertTrue((self.data / "raw").exists())
 
@@ -98,7 +107,7 @@ class TestUnusedDataDeleter(TestCase):
         self.assertEqual(
             output.getvalue().strip(),
             "Unused Data Deleter Success: deleted 3 file(s), 3.0 MB, from data/raw, data/staging; "
-            "data/processed/ and data/db/ were kept.",
+            "data/db/ kept.",
         )
 
     def test_main_reports_failures(self):
