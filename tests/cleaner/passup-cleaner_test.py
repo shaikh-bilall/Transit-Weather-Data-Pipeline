@@ -53,15 +53,30 @@ class TestFindInputFile(TestCase):
 class TestCleanPassups(TestCase):
     def test_record_year_accepts_source_timestamp_format(self):
         self.assertEqual(
-            passup_cleaner.record_date("09/19/2017 07:14:00 AM").year,
+            passup_cleaner.record_timestamp("09/19/2017 07:14:00 AM").year,
             2017,
         )
 
     def test_record_year_accepts_slash_date_and_24_hour_time(self):
         self.assertEqual(
-            passup_cleaner.record_date("09/19/2017 07:14").year,
+            passup_cleaner.record_timestamp("09/19/2017 07:14").year,
             2017,
         )
+
+    def test_twelve_hour_and_iso_timestamps_become_24_hour(self):
+        cases = {
+            "09/19/2017 07:14:05 PM": "2017-09-19 19:14:05",
+            "09/19/2017 12:05 AM": "2017-09-19 00:05:00",
+            "2023-01-01T00:01:00.000": "2023-01-01 00:01:00",
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                timestamp = passup_cleaner.record_timestamp(source)
+                self.assertEqual(timestamp.strftime("%Y-%m-%d %H:%M:%S"), expected)
+
+    def test_timestamp_without_a_time_of_day_is_rejected(self):
+        with self.assertRaises(RuntimeError):
+            passup_cleaner.record_timestamp("2023-01-01")
 
     def test_main_finds_download_and_processes_requested_month(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -91,7 +106,7 @@ class TestCleanPassups(TestCase):
                 (output_dir / "PassUp-Sep-2017.csv").read_text(encoding="utf-8"),
                 "Pass-Up ID,Date,Time,Route Number,Route Destination,"
                 "Longitude,Latitude\n"
-                "one,09/19/2017,07:14,15,Downtown,-97.132,49.807\n",
+                "one,2017-09-19,07:14:00,15,Downtown,-97.132,49.807\n",
             )
             self.assertTrue(output_dir.is_dir())
 
@@ -115,7 +130,7 @@ class TestCleanPassups(TestCase):
                 (output_dir / "PassUp-Jan-2023.csv").read_text(encoding="utf-8"),
                 "Pass-Up ID,Date,Time,Route Number,Route Destination,"
                 "Longitude,Latitude\n"
-                "two,2023-01-01,00:01:00.000,16,Airport,-97.133,49.808\n",
+                "two,2023-01-01,00:01:00,16,Airport,-97.133,49.808\n",
             )
             self.assertEqual(list(output_dir.iterdir()), [output_dir / "PassUp-Jan-2023.csv"])
 
@@ -141,7 +156,7 @@ class TestCleanPassups(TestCase):
                 (output_dir / "PassUp-Jan-2023.csv").read_text(encoding="utf-8"),
                 "Pass-Up ID,Date,Time,Route Number,Route Destination,"
                 "Longitude,Latitude\n"
-                "valid,2023-01-01,00:01:00.000,15,Downtown,-97.132,49.807\n",
+                "valid,2023-01-01,00:01:00,15,Downtown,-97.132,49.807\n",
             )
 
     def test_school_routes_are_excluded(self):
@@ -164,8 +179,8 @@ class TestCleanPassups(TestCase):
                 (output_dir / "PassUp-Jan-2023.csv").read_text(encoding="utf-8"),
                 "Pass-Up ID,Date,Time,Route Number,Route Destination,"
                 "Longitude,Latitude\n"
-                "regular,2023-01-01,00:01:00.000,15,Downtown,-97.132,49.807\n"
-                "other,2023-01-04,00:01:00.000,SP1,Special,-97.135,49.81\n",
+                "regular,2023-01-01,00:01:00,15,Downtown,-97.132,49.807\n"
+                "other,2023-01-04,00:01:00,SP1,Special,-97.135,49.81\n",
             )
 
     def test_location_is_replaced_with_longitude_and_latitude(self):
@@ -186,7 +201,7 @@ class TestCleanPassups(TestCase):
                 (output_dir / "PassUp-Jan-2023.csv").read_text(encoding="utf-8"),
                 "Pass-Up ID,Date,Time,Route Number,Route Destination,"
                 "Longitude,Latitude,Other\n"
-                "one,2023-01-01,00:01:00.000,15,Downtown,"
+                "one,2023-01-01,00:01:00,15,Downtown,"
                 "-97.132,49.807,value\n",
             )
 
@@ -216,7 +231,7 @@ class TestCleanPassups(TestCase):
                 existing.read_text(encoding="utf-8"),
                 "Pass-Up ID,Date,Time,Route Number,Route Destination,"
                 "Longitude,Latitude\n"
-                "one,2023-01-01,00:01:00.000,16,Airport,-97.132,49.807\n",
+                "one,2023-01-01,00:01:00,16,Airport,-97.132,49.807\n",
             )
             self.assertFalse((output_dir / "PassUp-Jan-2024.csv").exists())
 

@@ -1,7 +1,7 @@
 """Clean one calendar month out of the all-time pass-up snapshot.
 
-The timestamp becomes a date and a time, the WKT location becomes longitude and
-latitude, and pass-ups that can never be placed (no route, destination or
+The source's timestamp, in whichever format the source used, becomes an ISO date
+and a 24-hour time; the WKT location becomes longitude and latitude; and pass-ups that can never be placed (no route, destination or
 location, or a school charter route) are left out.
 """
 
@@ -9,7 +9,7 @@ import argparse
 import csv
 import re
 import sys
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from utils.filenames import PASSUP_SNAPSHOT_GLOB, PASSUP_SNAPSHOT_PATTERN, passup_filename
 from utils.paths import PASSUP_DIRS
 from utils.reporting import report_failure, report_success
-from utils.source_fields import is_school_route, replace_columns, split_point, split_timestamp
+from utils.source_fields import is_school_route, replace_columns, split_point
 
 OPERATION = "Pass-up Cleaner"
 RAW_DIR = PASSUP_DIRS["raw"]
@@ -61,7 +61,7 @@ def find_input_file(raw_dir):
     return max(matches, key=lambda match: match[0])[1]
 
 
-def record_date(value):
+def record_timestamp(value):
     value = value.strip()
     for timestamp_format in TIMESTAMP_FORMATS:
         try:
@@ -69,9 +69,12 @@ def record_date(value):
         except ValueError:
             continue
     try:
-        return date.fromisoformat(value[:10])
+        timestamp = datetime.fromisoformat(value)
     except ValueError as error:
         raise RuntimeError(f"Invalid {TIME_COLUMN} value: {value!r}.") from error
+    if len(value) <= len("YYYY-MM-DD"):
+        raise RuntimeError(f"{TIME_COLUMN} value has no time of day: {value!r}.")
+    return timestamp
 
 
 def coordinates(value):
@@ -113,13 +116,9 @@ class RowCleaner:
             and not is_school_route(row[self.route_number])
         )
 
-    def is_in_month(self, row, year, month):
-        recorded = record_date(row[self.time])
-        return recorded.year == year and recorded.month == month
-
-    def clean(self, row):
+    def clean(self, row, timestamp):
         return replace_columns(row, {
-            self.time: split_timestamp(row[self.time]),
+            self.time: [timestamp.strftime("%Y-%m-%d"), timestamp.strftime("%H:%M:%S")],
             self.location: coordinates(row[self.location]),
         })
 
@@ -128,8 +127,11 @@ def month_rows(reader, cleaner, year, month):
     for row_number, row in enumerate(reader, start=2):
         if len(row) != cleaner.width:
             raise RuntimeError(f"Row {row_number} has {len(row)} columns; expected {cleaner.width}.")
-        if cleaner.is_placeable(row) and cleaner.is_in_month(row, year, month):
-            yield cleaner.clean(row)
+        if not cleaner.is_placeable(row):
+            continue
+        timestamp = record_timestamp(row[cleaner.time])
+        if (timestamp.year, timestamp.month) == (year, month):
+            yield cleaner.clean(row, timestamp)
 
 
 def clean_passups(input_path, year, month, output_dir):

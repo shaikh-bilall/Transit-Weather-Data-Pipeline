@@ -8,7 +8,6 @@ dropped. PassUpTime is the exact time of the pass-up and Time is its hour.
 
 import csv
 import sys
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -17,7 +16,7 @@ from contract.foreign_keys import foreign_key_filter
 from contract.schema import load_schema
 from contract.table_files import shard_filename, write_table_csv
 from contract.tables import check_mapping
-from contract.values import as_float_field, hour_of, month_prefix
+from contract.values import as_float_field, hour_of, month_prefix, normalize_time
 from dbwrite.source_rows import read_source_records, require_month
 from utils.cli import calendar_month_parser
 from utils.filenames import passup_resolved_filename
@@ -42,11 +41,6 @@ PASSUP_COLUMN_MAP = {
     "NeighborhoodName": "Neighborhood Name",
 }
 
-# FIXME: the pass-up cleaner passes the source's mixed date and time formats
-# through, so the writer has to try each format the source has used.
-DATE_FORMATS = ("%m/%d/%Y", "%Y-%m-%d")
-TIME_FORMATS = ("%I:%M:%S %p", "%I:%M %p", "%H:%M:%S", "%H:%M")
-
 
 def parse_args(args=None):
     parser = calendar_month_parser("Write one month of PassUp to data/db/.", schema=True)
@@ -57,31 +51,13 @@ def input_filename(year, month):
     return passup_resolved_filename(year, month)
 
 
-def _parse(value, formats, label):
-    value = value.strip()
-    for value_format in formats:
-        try:
-            return datetime.strptime(value, value_format)
-        except ValueError:
-            continue
-    raise ValueError(f"{label} {value!r} is not in a known pass-up format.")
-
-
-def to_iso_date(value):
-    return _parse(value, DATE_FORMATS, "Date").strftime("%Y-%m-%d")
-
-
-def to_24_hour(value):
-    return _parse(value, TIME_FORMATS, "Time").strftime("%H:%M:%S")
-
-
 def passup_row(record, columns, prefix, location):
-    try:
-        event_date = to_iso_date(record["Date"])
-        event_time = to_24_hour(record["Time"])
-    except ValueError as error:
-        raise ValueError(f"{location}: {error}") from error
+    event_date = record["Date"]
     require_month(location, "Date", event_date, prefix)
+    try:
+        event_time = normalize_time(record["Time"])
+    except ValueError as error:
+        raise ValueError(f"{location}: Time {error}") from error
     values = {column: record[source] for column, source in PASSUP_COLUMN_MAP.items()}
     values["Date"] = event_date
     values["PassUpTime"] = event_time

@@ -411,11 +411,11 @@ class TestPassupWriter(WriterTestCase):
     def write_source(self, rows):
         write_csv(self.root / passup_writer.input_filename(2023, 9), RESOLVED_HEADER, rows)
 
-    def test_converts_date_and_time_and_drops_trace_columns(self):
+    def test_derives_the_hour_and_drops_trace_columns(self):
         self.write_source([
-            ["3754446", "Full Bus Pass-Up", "09/06/2023", "07:34:55 PM", "BLUE", "", "Downtown",
+            ["3754446", "Full Bus Pass-Up", "2023-09-06", "19:34:55", "BLUE", "", "Downtown",
              "-97.1568719984161", "49.8153558308521", "Montcalm", "To Downtown", "partial"],
-            ["3754447", "Full Bus Pass-Up", "2023-09-06", "12:05:00 AM", "", "", "",
+            ["3754447", "Full Bus Pass-Up", "2023-09-06", "00:05", "", "", "",
              "-97.5", "50.3", "", "", "no route"],
         ])
         name, count, discarded, fk_filter = passup_writer.write_passup_month(
@@ -429,22 +429,19 @@ class TestPassupWriter(WriterTestCase):
             ["3754447", "Full Bus Pass-Up", "2023-09-06", "00:05:00", "00:00:00", "-97.5", "50.3", "", "", ""],
         ])
 
-    def test_time_conversions(self):
-        self.assertEqual(passup_writer.to_24_hour("12:00:00 PM"), "12:00:00")
-        self.assertEqual(passup_writer.to_24_hour("07:34 AM"), "07:34:00")
-        self.assertEqual(passup_writer.to_24_hour("17:20:34"), "17:20:34")
-        self.assertEqual(passup_writer.to_iso_date("02/29/2024"), "2024-02-29")
-        for bad in ("13/01/2024", "2024/01/01"):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                passup_writer.to_iso_date(bad)
+    def test_date_outside_the_month_names_the_line(self):
+        self.write_source([["1", "T", "2023-10-06", "07:34:55", "24", "", "D", "0", "0", "", "D", "exact"]])
+        with self.assertRaises(ValueError) as caught:
+            passup_writer.write_passup_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
+        self.assertIn("line 2", str(caught.exception))
 
     def test_unmatched_pass_ups_are_discarded(self):
         self.write_source([
-            ["1", "Full Bus Pass-Up", "09/06/2023", "07:34:55 AM", "24", "", "",
+            ["1", "Full Bus Pass-Up", "2023-09-06", "07:34:55", "24", "", "",
              "-97.1", "49.8", "X", "To Downtown", "no match"],
-            ["2", "Full Bus Pass-Up", "09/06/2023", "07:35:55 AM", "55", "", "",
+            ["2", "Full Bus Pass-Up", "2023-09-06", "07:35:55", "55", "", "",
              "-97.1", "49.8", "X", "To University", "ambiguous"],
-            ["3", "Full Bus Pass-Up", "09/06/2023", "07:36:55 AM", "24", "", "Unicity",
+            ["3", "Full Bus Pass-Up", "2023-09-06", "07:36:55", "24", "", "Unicity",
              "-97.1", "49.8", "X", "To Unicity", "exact"],
         ])
         _name, count, discarded, _filter = passup_writer.write_passup_month(
@@ -454,13 +451,13 @@ class TestPassupWriter(WriterTestCase):
 
     def test_pass_ups_failing_a_foreign_key_are_dropped(self):
         self.write_source([
-            ["1", "Full Bus Pass-Up", "09/06/2023", "07:34:55 AM", "24", "", "Unicity",
+            ["1", "Full Bus Pass-Up", "2023-09-06", "07:34:55", "24", "", "Unicity",
              "-97.1", "49.8", "X", "To Unicity", "exact"],
-            ["2", "Full Bus Pass-Up", "09/06/2023", "07:35:55 AM", "24", "", "Unicity",
+            ["2", "Full Bus Pass-Up", "2023-09-06", "07:35:55", "24", "", "Unicity",
              "-97.1", "49.8", "Atlantis", "To Unicity", "exact"],   # neighborhood unknown
-            ["3", "Full Bus Pass-Up", "09/07/2023", "07:36:55 AM", "24", "", "Unicity",
+            ["3", "Full Bus Pass-Up", "2023-09-07", "07:36:55", "24", "", "Unicity",
              "-97.1", "49.8", "X", "To Unicity", "exact"],          # hour not in TimeAndWeather
-            ["4", "Full Bus Pass-Up", "09/06/2023", "07:37:55 AM", "", "", "",
+            ["4", "Full Bus Pass-Up", "2023-09-06", "07:37:55", "", "", "",
              "-97.1", "49.8", "", "", "no route"],                  # NULL keys are kept
         ])
         _name, count, discarded, fk_filter = passup_writer.write_passup_month(
@@ -476,7 +473,7 @@ class TestPassupWriter(WriterTestCase):
             passup_writer.write_passup_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
 
     def test_bad_time_names_the_line(self):
-        self.write_source([["1", "T", "09/06/2023", "7pm", "24", "", "D", "0", "0", "", "D", "exact"]])
+        self.write_source([["1", "T", "2023-09-06", "7pm", "24", "", "D", "0", "0", "", "D", "exact"]])
         with self.assertRaises(ValueError) as caught:
             passup_writer.write_passup_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
         self.assertIn("line 2", str(caught.exception))
