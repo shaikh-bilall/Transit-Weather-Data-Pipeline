@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from contract.foreign_keys import foreign_key_filter
 from contract.schema import load_schema
 from contract.table_files import single_filename, write_table_csv
-from contract.tables import check_mapping
+from contract.tables import check_mapping, parents_first
 from dbwrite.source_rows import project_rows
 from dbwrite.yearly_union import union_yearly_rows, yearly_files
 from utils.cli import add_schema_argument
@@ -94,11 +94,9 @@ def table_sources(tables, neighborhoods_csv, stops_dir, routes_dir, output_dir):
 
 
 def write_tables(tables, sources, output_dir):
-    """Return ({table: rows written}, {table: ForeignKeyFilter})."""
+    """Write each table after its parents; return ({table: rows written}, {table: ForeignKeyFilter})."""
     counts, filters = {}, {}
-    # FIXME: relies on schema.sql declaring every parent table before the tables
-    # that reference it, so each table's parents are written before it is filtered.
-    for name in [n for n in tables if n in sources]:
+    for name in parents_first(tables, sources):
         filters[name] = foreign_key_filter(tables, name, output_dir)
         counts[name] = write_table_csv(
             output_dir / single_filename(name),

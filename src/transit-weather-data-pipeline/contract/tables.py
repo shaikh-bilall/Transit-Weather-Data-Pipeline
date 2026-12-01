@@ -53,6 +53,29 @@ def pipeline_tables(tables: dict[str, Table]) -> dict[str, Table]:
     return {name: t for name, t in tables.items() if name not in DATABASE_OWNED_TABLES}
 
 
+def parents_first(tables: dict[str, Table], names) -> list[str]:
+    """Order ``names`` so each table comes after the tables among them that it references."""
+    names = list(names)
+    ordered = []
+    visiting = set()
+
+    def visit(name):
+        if name in ordered:
+            return
+        if name in visiting:
+            raise ValueError(f"The foreign keys of schema.sql form a cycle through {name}.")
+        visiting.add(name)
+        for fk in tables[name].foreign_keys:
+            if fk.table in names and fk.table != name:
+                visit(fk.table)
+        visiting.discard(name)
+        ordered.append(name)
+
+    for name in names:
+        visit(name)
+    return ordered
+
+
 def check_mapping(table: Table, columns) -> None:
     """Fail when a writer's columns are no longer exactly the table's CSV columns."""
     expected = list(table.csv_columns)

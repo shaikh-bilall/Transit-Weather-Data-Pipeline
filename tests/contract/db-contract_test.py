@@ -61,6 +61,19 @@ class TestSchemaReading(TestCase):
         self.assertTrue(self.tables["PassUp"].has_check_constraints)
         self.assertFalse(self.tables["BusStop"].has_check_constraints)
 
+    def test_parents_first_ignores_declaration_order(self):
+        names = ["StoppedAt", "BusStop", "BusRoute", "Neighborhood"]
+        order = tables.parents_first(self.tables, names)
+        self.assertEqual(sorted(order), sorted(names))
+        for child, parent in (("BusStop", "Neighborhood"), ("StoppedAt", "BusStop"), ("StoppedAt", "BusRoute")):
+            self.assertLess(order.index(parent), order.index(child))
+
+    def test_parents_first_rejects_a_cycle(self):
+        a = tables.Table("A", (), (), (), (tables.ForeignKey(("X",), "B", ("Y",)),))
+        b = tables.Table("B", (), (), (), (tables.ForeignKey(("Y",), "A", ("X",)),))
+        with self.assertRaises(ValueError):
+            tables.parents_first({"A": a, "B": b}, ["A", "B"])
+
 
 class TestSchemaErrors(TestCase):
     def test_missing_schema_file(self):
