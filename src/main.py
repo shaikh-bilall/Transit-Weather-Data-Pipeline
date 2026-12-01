@@ -18,9 +18,10 @@ from pathlib import Path
 SRC_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SRC_DIR.parent
 PACKAGE_DIR = SRC_DIR / "transit-weather-data-pipeline"
-EXPORTER_DIR = PACKAGE_DIR / "exporter"
-VALIDATOR_DIR = PACKAGE_DIR / "validator"
-DELETER_DIR = PACKAGE_DIR / "deleter"
+WORKERS_DIR = PACKAGE_DIR / "workers"
+EXPORTER_DIR = WORKERS_DIR / "exporter"
+VALIDATOR_DIR = WORKERS_DIR / "validator"
+DELETER_DIR = WORKERS_DIR / "deleter"
 UNUSED_DATA_DELETER = DELETER_DIR / "unused-data-deleter.py"
 
 # Deleting is not reversible, so it is chosen by typing the whole word.
@@ -80,7 +81,7 @@ Pass-up data contains transit pass-up information matched to neighborhoods.
   Final files: data/processed/passup/PassUp-<Mon>-<Year>-by-Neighborhood.csv
 
 Database tables are written last, one CSV per table, shaped by the database
-schema in src/transit-weather-data-pipeline/contract/schema.sql.
+schema in src/transit-weather-data-pipeline/packages/contract/schema.sql.
   Final files: data/db/<Table>.csv and monthly shards data/db/<Table>-YYYY-MM.csv
 
 Files are organized under data/raw (downloaded source files), data/staging

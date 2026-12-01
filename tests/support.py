@@ -11,7 +11,9 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_DIR = PROJECT_ROOT / "src" / "transit-weather-data-pipeline"
-sys.path.insert(0, str(PACKAGE_DIR))
+PACKAGES_DIR = PACKAGE_DIR / "packages"
+WORKERS_DIR = PACKAGE_DIR / "workers"
+sys.path.insert(0, str(PACKAGES_DIR))
 
 from utils.paths import DB_SCHEMA_SQL  # noqa: E402
 
@@ -22,8 +24,8 @@ MONTHS = [(2023, 9), (2023, 10), (2023, 11), (2023, 12), (2024, 1), (2024, 2), (
 
 
 def load_script(relative_path, name=None):
-    """Load a hyphen-named script (a path relative to the package, or absolute) as a module."""
-    path = PACKAGE_DIR / relative_path
+    """Load a hyphen-named script (a path relative to workers/, or absolute) as a module."""
+    path = WORKERS_DIR / relative_path
     name = name or path.stem.replace("-", "_")
     loader = importlib.machinery.SourceFileLoader(name, str(path))
     spec = importlib.util.spec_from_loader(loader.name, loader)

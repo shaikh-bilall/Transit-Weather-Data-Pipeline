@@ -1,0 +1,140 @@
+"""Tests for the academic-year pass-up pipeline."""
+
+import calendar
+import subprocess
+import io
+import sys
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import TestCase, mock
+
+from support import PROJECT_ROOT, WORKERS_DIR, load_script
+
+passup_pipeline = load_script("exporter/passup-pipeline.py")
+
+
+class TestPassupPipeline(TestCase):
+    def test_academic_year_months_cross_calendar_years(self):
+        self.assertEqual(
+            passup_pipeline.academic_year_months(2023),
+            [
+                (2023, 9),
+                (2023, 10),
+                (2023, 11),
+                (2023, 12),
+                (2024, 1),
+                (2024, 2),
+                (2024, 3),
+                (2024, 4),
+            ],
+        )
+
+    def test_main_downloads_neighborhood_and_passups_then_cleans_and_merges(self):
+        with (
+            mock.patch.object(
+                subprocess,
+                "run",
+                return_value=mock.Mock(returncode=0),
+            ) as run,
+            mock.patch.object(
+                passup_pipeline, "find_source_file", return_value=Path("source.csv")
+            ),
+            mock.patch.object(passup_pipeline, "require_file", return_value=True),
+            redirect_stdout(io.StringIO()),
+        ):
+            result = passup_pipeline.main(["2023"])
+
+        workers_dir = WORKERS_DIR
+        neighborhood_downloader = (
+            workers_dir / "downloader" / "neighborhood-download.py"
+        )
+        downloader = workers_dir / "downloader" / "passup-download.py"
+        cleaner = workers_dir / "cleaner" / "passup-cleaner.py"
+        merger = workers_dir / "merger" / "passup-neighborhood-merger.py"
+        expected = [
+            [sys.executable, str(neighborhood_downloader)],
+            [sys.executable, str(downloader), "--year", "2023"],
+        ]
+        for year, month in passup_pipeline.academic_year_months(2023):
+            abbreviation = calendar.month_abbr[month]
+            expected.extend(
+                [
+                    [
+                        sys.executable,
+                        str(cleaner),
+                        "--year",
+                        str(year),
+                        "--month",
+                        str(month),
+                    ],
+                    [
+                        sys.executable,
+                        str(merger),
+                        "--input-filename",
+                        f"PassUp-{abbreviation}-{year}.csv",
+                    ],
+                ]
+            )
+
+        self.assertEqual(result, 0)
+        self.assertEqual([call.args[0] for call in run.call_args_list], expected)
+        self.assertTrue(
+            all(call.kwargs["cwd"] == PROJECT_ROOT for call in run.call_args_list)
+        )
+
+    def test_main_skips_monthly_steps_after_failed_download(self):
+        with (
+            mock.patch.object(
+                subprocess,
+                "run",
+                side_effect=[mock.Mock(returncode=0), mock.Mock(returncode=1)],
+            ) as run,
+            mock.patch.object(passup_pipeline, "require_file", return_value=True),
+            redirect_stdout(io.StringIO()),
+        ):
+            result = passup_pipeline.main(["2023"])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(run.call_count, 2)
+
+    def test_main_skips_neighborhood_merges_when_dataset_is_missing(self):
+        original_require_file = passup_pipeline.require_file
+        missing_path = Path("missing-neighborhood-dir") / "Neighborhoods.csv"
+
+        def require_file(path):
+            if path == missing_path:
+                return original_require_file(path)
+            return True
+
+        with (
+            mock.patch.object(
+                subprocess,
+                "run",
+                return_value=mock.Mock(returncode=0),
+            ) as run,
+            mock.patch.object(
+                passup_pipeline, "find_source_file", return_value=Path("source.csv")
+            ),
+            mock.patch.object(
+                passup_pipeline, "NEIGHBORHOODS_CSV", missing_path
+            ),
+            mock.patch.object(passup_pipeline, "require_file", side_effect=require_file),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            result = passup_pipeline.main(["2023"])
+
+        merger_calls = [
+            call
+            for call in run.call_args_list
+            if Path(call.args[0][1]).name == "passup-neighborhood-merger.py"
+        ]
+        self.assertEqual(result, 1)
+        self.assertEqual(merger_calls, [])
+        self.assertIn("Neighborhoods.csv", output.getvalue())
+        self.assertIn("required directory not found", output.getvalue())
+
+
+if __name__ == "__main__":
+    import unittest
+
+    unittest.main()
