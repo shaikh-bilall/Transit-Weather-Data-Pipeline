@@ -74,7 +74,7 @@ def build_valid_db(db_dir, year=ACADEMIC_YEAR):
         write_csv(db_dir / f"TimeAndWeather-{suffix}.csv",
                   ["Date", "Time", "Temperature", "SnowOnGround", "WindChill", "Precipitation"], [
                       [day, "08:00:00", "-12.5", "10.0", "-20.0", "0.0"],
-                      [day, "09:00:00", "", "", "", ""],
+                      [day, "09:00:00", "-11.0", "0.0", "-11.0", "0.2"],
                   ])
         write_csv(db_dir / f"Performance-{suffix}.csv",
                   ["RouteNumber", "RouteDestination", "StopNumber", "Date", "Time", "ScheduledTime", "Deviation"], [
@@ -86,6 +86,6 @@ def build_valid_db(db_dir, year=ACADEMIC_YEAR):
                   ["PassUpID", "PassUpType", "Date", "PassUpTime", "Time", "Longitude", "Latitude",
                    "RouteNumber", "RouteDestination", "NeighborhoodName"], [
                       [passup_id, "Full Bus Pass-Up", day, "08:20:00", "08:00:00", "-97.14", "49.89", "11", "Polo Park", "Downtown"],
-                      [passup_id + 1, "Wheelchair User Pass-Up", day, "09:05:00", "09:00:00", "-97.5", "50.3", "", "", ""],
+                      [passup_id + 1, "Wheelchair User Pass-Up", day, "09:05:00", "09:00:00", "-97.17", "49.88", "BLUE", "Downtown", "Wolseley"],
                   ])
         passup_id += 2

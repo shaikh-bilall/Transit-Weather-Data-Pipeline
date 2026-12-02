@@ -12,7 +12,8 @@
 --   * Header row = column names exactly as declared here. Every NOT NULL column must
 --     be present. A column the database fills itself (TimeAndWeather.Category) is left out.
 --   * UTF-8, no byte-order mark, comma-separated, RFC 4180 quoting.
---   * An empty field means NULL.
+--   * An empty field means NULL. Every column a CSV holds is NOT NULL, so no field
+--     is empty (TimeAndWeather.Category, filled by the database, is left out).
 --   * DATE = 'YYYY-MM-DD'; TIME = 'HH:MM:SS' (24-hour). Hourly time points
 --     (TimeAndWeather.Time, Performance.Time, PassUp.Time) are 'HH:00:00', and
 --     Performance.Time / PassUp.Time are the hour of ScheduledTime / PassUpTime.
@@ -67,10 +68,10 @@ CREATE TABLE TimeAndWeather (
     Date          DATE        NOT NULL,
     Time          TIME        NOT NULL,          -- hourly time point
     Category      VARCHAR(20),                   -- set by trg_TimeAndWeather_category
-    Temperature   FLOAT,                         -- degrees Celsius
-    SnowOnGround  FLOAT,                         -- cm
-    WindChill     FLOAT,
-    Precipitation FLOAT,                         -- mm
+    Temperature   FLOAT       NOT NULL,          -- degrees Celsius
+    SnowOnGround  FLOAT       NOT NULL,          -- cm
+    WindChill     FLOAT       NOT NULL,
+    Precipitation FLOAT       NOT NULL,          -- mm
     PRIMARY KEY (Date, Time),
     FOREIGN KEY (Category) REFERENCES CategoryLookUp (Category)
 );
@@ -146,10 +147,9 @@ CREATE TABLE PassUp (
     Time             TIME         NOT NULL,       -- hourly time point (OccursOn)
     Longitude        FLOAT        NOT NULL,
     Latitude         FLOAT        NOT NULL,
-    RouteNumber      VARCHAR(10),
-    RouteDestination VARCHAR(100),
-    NeighborhoodName VARCHAR(100),                -- NULL when outside every neighborhood
-    CHECK ((RouteNumber IS NULL) = (RouteDestination IS NULL)),
+    RouteNumber      VARCHAR(10)  NOT NULL,
+    RouteDestination VARCHAR(100) NOT NULL,
+    NeighborhoodName VARCHAR(100) NOT NULL,
     FOREIGN KEY (Date, Time) REFERENCES TimeAndWeather (Date, Time),
     FOREIGN KEY (RouteNumber, RouteDestination) REFERENCES BusRoute (RouteNumber, RouteDestination),
     FOREIGN KEY (NeighborhoodName) REFERENCES Neighborhood (Name)

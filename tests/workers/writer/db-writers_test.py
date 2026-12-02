@@ -201,29 +201,105 @@ class TestStaticWriter(WriterTestCase):
             self.write()
 
 
+def weather_source_row(day, time, temperature, precipitation, wind_chill, snow):
+    return ["-97.25", "49.92", "WINNIPEG A CS", "502S001", day, time, temperature, precipitation, wind_chill, snow]
+
+
 class TestWeatherWriter(WriterTestCase):
-    def write_source(self, rows):
-        path = self.root / weather_writer.input_filename(2023, 9)
+    def write_source(self, rows, year=2023, month=9):
+        path = self.root / weather_writer.input_filename(year, month)
         write_csv(path, WEATHER_HEADER, rows, encoding="utf-8-sig")
+
+    def write(self, year=2023, month=9):
+        return weather_writer.write_weather_month(year, month, SCHEMA_SQL, self.root, self.db_dir)
+
+    def weather(self, year=2023, month=9):
+        return read_rows(self.db_dir / f"TimeAndWeather-{year:04d}-{month:02d}.csv")
 
     def test_drops_station_columns_and_converts_time(self):
         self.write_source([
-            ["-97.25", "49.92", "WINNIPEG A CS", "502S001", "2023-09-01", "00:00", "22.8", "0.0", "", ""],
-            ["-97.25", "49.92", "WINNIPEG A CS", "502S001", "2023-09-01", "01:00", "", "", "-6", "5.0"],
+            weather_source_row("2023-09-01", "00:00", "22.8", "0.0", "-1", "5.0"),
+            weather_source_row("2023-09-01", "01:00", "-4", "1.2", "-6", "5.0"),
         ])
-        name, count = weather_writer.write_weather_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
+        name, count = self.write()
 
         self.assertEqual((name, count), ("TimeAndWeather-2023-09.csv", 2))
         rows = read_rows(self.db_dir / name)
         self.assertEqual(rows[0], ["Date", "Time", "Temperature", "SnowOnGround", "WindChill", "Precipitation"])
-        self.assertEqual(rows[1], ["2023-09-01", "00:00:00", "22.8", "", "", "0.0"])
-        self.assertEqual(rows[2], ["2023-09-01", "01:00:00", "", "5.0", "-6", ""])
+        self.assertEqual(rows[1], ["2023-09-01", "00:00:00", "22.8", "5.0", "-1", "0.0"])
+        self.assertEqual(rows[2], ["2023-09-01", "01:00:00", "-4", "5.0", "-6", "1.2"])
         self.assertFalse((self.db_dir / name).read_bytes().startswith(b"\xef\xbb\xbf"))
 
+    def test_empty_snow_is_zero_and_empty_wind_chill_is_the_temperature(self):
+        self.write_source([weather_source_row("2023-09-01", "00:00", "12.4", "0.0", "", "")])
+        self.write()
+        self.assertEqual(self.weather()[1], ["2023-09-01", "00:00:00", "12.4", "0.0", "12.4", "0.0"])
+
+    def test_missing_hour_is_the_average_of_the_same_hour_the_day_before_and_after(self):
+        self.write_source([
+            weather_source_row("2023-09-01", "01:00", "-6.5", "0.0", "-12.1", "2.0"),
+            weather_source_row("2023-09-02", "01:00", "", "", "", "2.0"),
+            weather_source_row("2023-09-03", "01:00", "-7.6", "0.5", "", "2.0"),  # calm: wind chill is -7.6
+        ])
+        self.write()
+        self.assertEqual(self.weather()[2], ["2023-09-02", "01:00:00", "-7.05", "2.0", "-9.85", "0.25"])
+
+    def test_a_missing_day_is_filled_hour_by_hour(self):
+        self.write_source(
+            [weather_source_row("2023-09-01", f"{hour:02d}:00", str(hour), "0.0", "", "") for hour in range(24)]
+            + [weather_source_row("2023-09-02", f"{hour:02d}:00", "", "", "", "") for hour in range(24)]
+            + [weather_source_row("2023-09-03", f"{hour:02d}:00", str(hour + 2), "1.0", "", "") for hour in range(24)]
+        )
+        self.write()
+        missing_day = self.weather()[25:49]
+        self.assertEqual([row[2] for row in missing_day], [str(hour + 1) for hour in range(24)])
+        self.assertEqual({row[5] for row in missing_day}, {"0.5"})
+        self.assertTrue(all(row[2] == row[4] for row in missing_day))
+
+    def test_missing_hour_at_the_end_of_a_month_reads_the_next_month(self):
+        self.write_source([
+            weather_source_row("2023-09-29", "10:00", "-5.2", "0.0", "-9.0", ""),
+            weather_source_row("2023-09-30", "10:00", "", "", "", ""),
+        ])
+        self.write_source([weather_source_row("2023-10-01", "10:00", "-3.8", "0.4", "-7.0", "")], 2023, 10)
+        self.write()
+        self.assertEqual(self.weather()[2], ["2023-09-30", "10:00:00", "-4.5", "0.0", "-8.0", "0.2"])
+
+    def test_missing_hour_with_one_neighbor_takes_its_value(self):
+        self.write_source([
+            weather_source_row("2023-09-01", "10:00", "", "", "", ""),  # no August file
+            weather_source_row("2023-09-02", "10:00", "4.0", "0.3", "", ""),
+        ])
+        self.write()
+        self.assertEqual(self.weather()[1], ["2023-09-01", "10:00:00", "4.0", "0.0", "4.0", "0.3"])
+
+    def test_several_missing_days_carry_the_last_value_forward_then_average(self):
+        self.write_source(
+            [weather_source_row("2023-09-01", "10:00", "4.0", "0.0", "-1.0", "")]
+            + [weather_source_row(f"2023-09-0{day}", "10:00", "", "", "", "") for day in (2, 3, 4)]
+            + [weather_source_row("2023-09-05", "10:00", "8.0", "1.0", "", "")]
+        )
+        self.write()
+        self.assertEqual([row[2:] for row in self.weather()[2:5]], [
+            ["4.0", "0.0", "-1.0", "0.0"],
+            ["4.0", "0.0", "-1.0", "0.0"],
+            ["6.0", "0.0", "3.5", "0.5"],
+        ])
+
+    def test_hour_with_no_value_on_either_side_is_an_error(self):
+        self.write_source([
+            weather_source_row("2023-09-01", "10:00", "", "", "", ""),
+            weather_source_row("2023-09-02", "10:00", "", "", "", ""),
+        ])
+        with self.assertRaises(ValueError) as caught:
+            self.write()
+        self.assertIn("2023-09-01 10:00:00", str(caught.exception))
+        self.assertFalse((self.db_dir / "TimeAndWeather-2023-09.csv").exists())
+
     def test_row_from_another_month_is_an_error(self):
-        self.write_source([["-97.25", "49.92", "W", "5", "2023-10-01", "00:00", "1", "0", "", ""]])
+        self.write_source([weather_source_row("2023-10-01", "00:00", "1", "0", "", "")])
         with self.assertRaises(ValueError):
-            weather_writer.write_weather_month(2023, 9, SCHEMA_SQL, self.root, self.db_dir)
+            self.write()
         self.assertFalse((self.db_dir / "TimeAndWeather-2023-09.csv").exists())
 
 
@@ -415,8 +491,8 @@ class TestPassupWriter(WriterTestCase):
         self.write_source([
             ["3754446", "Full Bus Pass-Up", "2023-09-06", "19:34:55", "BLUE", "", "Downtown",
              "-97.1568719984161", "49.8153558308521", "Montcalm", "To Downtown", "partial"],
-            ["3754447", "Full Bus Pass-Up", "2023-09-06", "00:05", "", "", "",
-             "-97.5", "50.3", "", "", "no route"],
+            ["3754447", "Full Bus Pass-Up", "2023-09-06", "00:05", "24", "", "Unicity",
+             "-97.5", "50.3", "X", "To Unicity", "exact"],
         ])
         name, count, discarded, fk_filter = passup_writer.write_passup_month(
             2023, 9, SCHEMA_SQL, self.root, self.db_dir)
@@ -426,7 +502,8 @@ class TestPassupWriter(WriterTestCase):
              "RouteNumber", "RouteDestination", "NeighborhoodName"],
             ["3754446", "Full Bus Pass-Up", "2023-09-06", "19:34:55", "19:00:00",
              "-97.1568719984161", "49.8153558308521", "BLUE", "Downtown", "Montcalm"],
-            ["3754447", "Full Bus Pass-Up", "2023-09-06", "00:05:00", "00:00:00", "-97.5", "50.3", "", "", ""],
+            ["3754447", "Full Bus Pass-Up", "2023-09-06", "00:05:00", "00:00:00", "-97.5", "50.3",
+             "24", "Unicity", "X"],
         ])
 
     def test_date_outside_the_month_names_the_line(self):
@@ -458,14 +535,18 @@ class TestPassupWriter(WriterTestCase):
             ["3", "Full Bus Pass-Up", "2023-09-07", "07:36:55", "24", "", "Unicity",
              "-97.1", "49.8", "X", "To Unicity", "exact"],          # hour not in TimeAndWeather
             ["4", "Full Bus Pass-Up", "2023-09-06", "07:37:55", "", "", "",
-             "-97.1", "49.8", "", "", "no route"],                  # NULL keys are kept
+             "-97.1", "49.8", "X", "", "no route"],                 # no route: NOT NULL key
+            ["5", "Full Bus Pass-Up", "2023-09-06", "07:38:55", "24", "", "Unicity",
+             "-97.5", "50.3", "", "To Unicity", "exact"],           # outside every neighborhood
         ])
         _name, count, discarded, fk_filter = passup_writer.write_passup_month(
             2023, 9, SCHEMA_SQL, self.root, self.db_dir)
-        self.assertEqual((count, discarded, fk_filter.dropped_rows), (2, 0, 2))
-        self.assertEqual([row[0] for row in read_rows(self.db_dir / "PassUp-2023-09.csv")[1:]], ["1", "4"])
-        self.assertIn("(NeighborhoodName) not in Neighborhood", fk_filter.describe())
-        self.assertIn("(Date, Time) not in TimeAndWeather", fk_filter.describe())
+        self.assertEqual((count, discarded, fk_filter.dropped_rows), (1, 0, 4))
+        self.assertEqual([row[0] for row in read_rows(self.db_dir / "PassUp-2023-09.csv")[1:]], ["1"])
+        description = fk_filter.describe()
+        self.assertIn("(NeighborhoodName) not in Neighborhood: 2 row(s) [NULL x1, Atlantis x1]", description)
+        self.assertIn("(Date, Time) not in TimeAndWeather", description)
+        self.assertIn("(RouteNumber, RouteDestination) not in BusRoute: 1 row(s) [NULL/NULL x1]", description)
 
     def test_source_without_the_resolution_column_is_an_error(self):
         write_csv(self.root / passup_writer.input_filename(2023, 9), RESOLVED_HEADER[:-1], [])

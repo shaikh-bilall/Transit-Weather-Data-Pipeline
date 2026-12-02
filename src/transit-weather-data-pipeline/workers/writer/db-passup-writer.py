@@ -1,9 +1,10 @@
 """Write one month of PassUp to data/db/.
 
-Only pass-ups whose route label resolved to a single BusRoute destination, and
-pass-ups with no route at all, are loaded; the rest are counted. A loaded row
-that fails a foreign key (its hour, route or neighborhood isn't in data/db/) is
-dropped. PassUpTime is the exact time of the pass-up and Time is its hour.
+Only pass-ups whose route label resolved to a single BusRoute destination are
+loaded; the rest are counted. A loaded row that fails a foreign key (its hour,
+route or neighborhood isn't in data/db/, or is empty, since every key column is
+NOT NULL) is dropped: a pass-up outside every neighborhood never loads.
+PassUpTime is the exact time of the pass-up and Time is its hour.
 """
 
 import csv

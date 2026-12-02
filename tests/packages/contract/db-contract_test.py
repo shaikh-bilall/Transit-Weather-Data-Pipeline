@@ -45,7 +45,9 @@ class TestSchemaReading(TestCase):
         self.assertEqual((stop.column("StopNumber").kind, stop.column("StopNumber").max_length), ("VARCHAR", 10))
         self.assertEqual(stop.column("Latitude").kind, "FLOAT")
         self.assertEqual(self.tables["Neighborhood"].column("Polygon").kind, "TEXT")
-        self.assertFalse(self.tables["PassUp"].column("NeighborhoodName").not_null)
+        self.assertTrue(self.tables["PassUp"].column("NeighborhoodName").not_null)
+        self.assertTrue(self.tables["TimeAndWeather"].column("SnowOnGround").not_null)
+        self.assertFalse(self.tables["TimeAndWeather"].column("Category").not_null)
 
     def test_unique_and_foreign_keys(self):
         self.assertEqual(self.tables["Neighborhood"].unique, (("NeighborhoodID",),))
@@ -58,8 +60,8 @@ class TestSchemaReading(TestCase):
         self.assertFalse(self.tables["BusStop"].sharded)
 
     def test_check_constraints_are_detected(self):
-        self.assertTrue(self.tables["PassUp"].has_check_constraints)
-        self.assertFalse(self.tables["BusStop"].has_check_constraints)
+        self.assertTrue(self.tables["CategoryLookUp"].has_check_constraints)
+        self.assertFalse(self.tables["PassUp"].has_check_constraints)
 
     def test_parents_first_ignores_declaration_order(self):
         names = ["StoppedAt", "BusStop", "BusRoute", "Neighborhood"]

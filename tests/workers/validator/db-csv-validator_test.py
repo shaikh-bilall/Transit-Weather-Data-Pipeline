@@ -194,9 +194,16 @@ class TestDbCsvValidator(TestCase):
         ])
         self.assertError("BusStop.csv line 3", "NeighborhoodName is empty but NOT NULL")
 
-    def test_nullable_columns_may_be_empty(self):
-        errors, _notes = self.validate()
-        self.assertEqual(errors, [])  # the fixture has empty weather and pass-up route
+    def test_empty_weather_value_is_an_error(self):
+        write_csv(self.db_dir / "TimeAndWeather-2023-09.csv", WEATHER_HEADER, [
+            ["2023-09-01", "08:00:00", "-12.5", "", "-20.0", "0.0"],
+            ["2023-09-01", "09:00:00", "-11.0", "0.0", "-11.0", "0.2"],
+        ])
+        self.assertError("TimeAndWeather-2023-09.csv line 2", "SnowOnGround is empty but NOT NULL")
+
+    def test_pass_up_without_a_neighborhood_is_an_error(self):
+        self.write_passups([[1, "Full Bus Pass-Up", "2023-09-01", "08:20:00", "08:00:00", "-97.14", "49.89", "11", "Polo Park", ""]])
+        self.assertError("PassUp-2023-09.csv line 2", "NeighborhoodName is empty but NOT NULL")
 
     def test_many_errors_are_grouped_with_sample_lines(self):
         rows = [["11", "Polo Park", "10001", "2023-09-01", "08:00:00", "08:15:00", str(i) + ".5"] for i in range(20)]
@@ -239,7 +246,7 @@ class TestDbCsvValidator(TestCase):
 
     def test_duplicate_passup_id_in_another_years_shard(self):
         write_csv(self.db_dir / "TimeAndWeather-2022-09.csv", WEATHER_HEADER, [["2022-09-01", "08:00:00", "", "", "", ""]])
-        self.write_passups([[5, "Full Bus Pass-Up", "2022-09-01", "08:20:00", "08:00:00", "-97.14", "49.89", "", "", ""]], "2022-09")
+        self.write_passups([[5, "Full Bus Pass-Up", "2022-09-01", "08:20:00", "08:00:00", "-97.14", "49.89", "11", "Polo Park", "Downtown"]], "2022-09")
         self.assertError("PassUp-2023-11.csv", "repeats a primary key (PassUpID)")
 
     def test_repeated_route_destination_is_an_exact_duplicate_note(self):
@@ -313,11 +320,9 @@ class TestDbCsvValidator(TestCase):
         self.write_passups([[1, "Full Bus Pass-Up", "2023-09-01", "09:20:00", "08:00:00", "-97.14", "49.89", "11", "Polo Park", "Downtown"]])
         self.assertError("PassUp-2023-09.csv", "Time is not the hour of PassUpTime")
 
-    def test_passup_route_both_or_neither(self):
+    def test_passup_route_needs_a_destination(self):
         self.write_passups([[1, "Full Bus Pass-Up", "2023-09-01", "08:20:00", "08:00:00", "-97.14", "49.89", "11", "", "Downtown"]])
-        self.assertError(
-            "PassUp-2023-09.csv", "breaks the CHECK (RouteNumber IS NULL) = (RouteDestination IS NULL)"
-        )
+        self.assertError("PassUp-2023-09.csv", "RouteDestination is empty but NOT NULL")
 
     def test_coordinates_out_of_range(self):
         write_csv(self.db_dir / "BusStop.csv", ["StopNumber", "StopName", "Latitude", "Longitude", "NeighborhoodName"], [
