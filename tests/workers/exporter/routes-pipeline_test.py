@@ -5,6 +5,7 @@ from contextlib import redirect_stdout
 from unittest import TestCase, mock
 
 from support import load_script
+from utils import files
 
 pipeline = load_script("exporter/routes-pipeline.py")
 
@@ -16,12 +17,12 @@ class TestRoutesPipeline(TestCase):
 
         def fake_run(script, arguments):
             calls.append((script.name, tuple(arguments)))
-            return statuses.pop(0)
+            return None if statuses.pop(0) == 0 else "boom"
 
         output = io.StringIO()
         with (
             mock.patch.object(pipeline, "run_script", side_effect=fake_run),
-            mock.patch.object(pipeline, "require_file", return_value=files_exist),
+            mock.patch.object(files, "require_file", return_value=files_exist),
             redirect_stdout(output),
         ):
             result = pipeline.main(["2023"])
@@ -34,13 +35,13 @@ class TestRoutesPipeline(TestCase):
             ("route-download.py", ("--year", "2023")),
             ("route-cleaner.py", ("--year", "2023")),
         ])
-        self.assertIn("Routes Pipeline Success: academic year 2023-2024", output)
+        self.assertEqual(output, "Routes Pipeline Success: academic year 2023-2024 processed successfully.\n")
 
     def test_failed_download_skips_the_clean(self):
         result, calls, output = self.run_main(statuses=(1,))
         self.assertEqual(result, 1)
         self.assertEqual(len(calls), 1)
-        self.assertIn("Routes download (2023)", output)
+        self.assertEqual(output, "Routes Pipeline Failure: academic year 2023-2024 failed at download: boom\n")
 
     def test_missing_output_is_a_failure(self):
         result, calls, output = self.run_main(files_exist=False)

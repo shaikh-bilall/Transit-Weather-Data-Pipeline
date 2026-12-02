@@ -4,7 +4,8 @@
 Runs after the other exporters, from their data/processed/ outputs. Tables are
 written parents first, since each writer drops rows that reference nothing:
 the static tables, then each month's TimeAndWeather and Performance, then each
-month's PassUp once its route labels are resolved.
+month's PassUp once its route labels are resolved. A month is reported once its
+PassUp is written, covering all three of its tables.
 """
 
 import sys
@@ -15,11 +16,11 @@ sys.path.insert(0, str(WORKERS_DIR.parent / "packages"))
 
 from utils.cli import academic_year_parser
 from utils.filenames import passup_resolved_filename
-from utils.files import missing_file_error, require_file
-from utils.months import academic_year_months
+from utils.files import file_step
+from utils.months import academic_year_months, month_label
 from utils.paths import PASSUP_DIRS
-from utils.reporting import report_steps
-from utils.scripts import month_arguments, run_script
+from utils.reporting import exit_code, report_outcome
+from utils.scripts import first_failure, month_arguments, run_script, step_failure
 
 OPERATION = "Database CSV Pipeline"
 WRITER_DIR = WORKERS_DIR / "writer"
@@ -35,44 +36,46 @@ def parse_args(args=None):
     return parser.parse_args(args)
 
 
-def write_static_tables(failures):
-    if run_script(STATIC_WRITER, []) != 0:
-        failures.append("Database static tables")
+def write_static_tables():
+    return report_outcome(
+        OPERATION, "Static tables", step_failure("write", run_script(STATIC_WRITER, []))
+    )
 
 
-def write_weather_and_performance(months, failures):
+def write_weather_and_performance(months):
+    """Return {(year, month): the first failed write, or None}."""
+    failures = {}
     for year, month in months:
-        period = f"{year}-{month:02d}"
-        if run_script(WEATHER_WRITER, month_arguments(year, month)) != 0:
-            failures.append(f"TimeAndWeather {period}")
-        if run_script(TRANSIT_WRITER, month_arguments(year, month)) != 0:
-            failures.append(f"Performance {period}")
+        arguments = month_arguments(year, month)
+        weather = step_failure("TimeAndWeather write", run_script(WEATHER_WRITER, arguments))
+        performance = step_failure("Performance write", run_script(TRANSIT_WRITER, arguments))
+        failures[(year, month)] = weather or performance
+    return failures
 
 
-def write_passups(months, failures):
+def passup_failure(year, month):
+    arguments = month_arguments(year, month)
+    return first_failure([
+        lambda: step_failure("route resolution", run_script(ROUTE_NORMALIZER, arguments)),
+        lambda: file_step("route resolution", PASSUP_DIRS["processed"] / passup_resolved_filename(year, month)),
+        lambda: step_failure("PassUp write", run_script(PASSUP_WRITER, arguments)),
+    ])
+
+
+def write_passups(months, earlier_failures):
+    """Write each month's PassUp and report the month; return whether each passed."""
+    passed = []
     for year, month in months:
-        period = f"{year}-{month:02d}"
-        if run_script(ROUTE_NORMALIZER, month_arguments(year, month)) != 0:
-            failures.append(f"Pass-up route resolution {period}")
-            continue
-        resolved = PASSUP_DIRS["processed"] / passup_resolved_filename(year, month)
-        if not require_file(resolved):
-            failures.append(missing_file_error(resolved))
-            continue
-        if run_script(PASSUP_WRITER, month_arguments(year, month)) != 0:
-            failures.append(f"PassUp {period}")
+        failure = passup_failure(year, month)
+        passed.append(report_outcome(OPERATION, month_label(year, month), earlier_failures[(year, month)] or failure))
+    return passed
 
 
 def main(args=None):
-    year = parse_args(args).year
-    months = academic_year_months(year)
-    failures = []
-    write_static_tables(failures)
-    write_weather_and_performance(months, failures)
-    write_passups(months, failures)
-    return report_steps(
-        OPERATION, failures, f"academic year {year}-{year + 1} was written to data/db/ successfully."
-    )
+    months = academic_year_months(parse_args(args).year)
+    static_written = write_static_tables()
+    earlier_failures = write_weather_and_performance(months)
+    return exit_code([static_written, *write_passups(months, earlier_failures)])
 
 
 if __name__ == "__main__":

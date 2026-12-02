@@ -12,10 +12,11 @@ sys.path.insert(0, str(WORKERS_DIR.parent / "packages"))
 
 from utils.cli import academic_year_parser
 from utils.filenames import NEIGHBORHOOD_FILENAME, merged_stops_filename, stops_filename
-from utils.files import missing_file_error, require_file
+from utils.files import file_step
+from utils.months import academic_year_label
 from utils.paths import NEIGHBORHOOD_DIRS, STOPS_DIRS
-from utils.reporting import report_steps
-from utils.scripts import run_script, year_arguments
+from utils.reporting import exit_code, report_outcome
+from utils.scripts import first_failure, run_script, step_failure, year_arguments
 
 OPERATION = "Stops Pipeline"
 STOPS_DOWNLOADER = WORKERS_DIR / "downloader" / "stops-download.py"
@@ -31,33 +32,23 @@ def parse_args(args=None):
     return parser.parse_args(args)
 
 
-def first_failure(year):
-    """Run the steps in order and return the first one that failed, or None."""
+def year_failure(year):
     arguments = year_arguments(year)
     stops_csv = STOPS_DIRS["staging"] / stops_filename(year)
     merged_csv = STOPS_DIRS["processed"] / merged_stops_filename(year)
-    steps = [
-        (lambda: run_script(STOPS_DOWNLOADER, arguments) == 0, f"Stops download ({year})"),
-        (lambda: run_script(STOPS_CLEANER, arguments) == 0, f"Stops clean ({year})"),
-        (lambda: require_file(stops_csv), missing_file_error(stops_csv)),
-        (lambda: require_file(NEIGHBORHOODS_CSV), missing_file_error(NEIGHBORHOODS_CSV)),
-        (lambda: run_script(STOP_NEIGHBORHOOD_MERGER, arguments) == 0, f"Stop-neighborhood merge ({year})"),
-        (lambda: require_file(merged_csv), missing_file_error(merged_csv)),
-    ]
-    for succeeded, failure in steps:
-        if not succeeded():
-            return failure
-    return None
+    return first_failure([
+        lambda: step_failure("download", run_script(STOPS_DOWNLOADER, arguments)),
+        lambda: step_failure("clean", run_script(STOPS_CLEANER, arguments)),
+        lambda: file_step("clean", stops_csv),
+        lambda: file_step("neighborhood merge", NEIGHBORHOODS_CSV),
+        lambda: step_failure("neighborhood merge", run_script(STOP_NEIGHBORHOOD_MERGER, arguments)),
+        lambda: file_step("neighborhood merge", merged_csv),
+    ])
 
 
 def main(args=None):
     year = parse_args(args).year
-    failure = first_failure(year)
-    return report_steps(
-        OPERATION,
-        [failure] if failure else [],
-        f"academic year {year}-{year + 1} was processed successfully.",
-    )
+    return exit_code([report_outcome(OPERATION, academic_year_label(year), year_failure(year))])
 
 
 if __name__ == "__main__":

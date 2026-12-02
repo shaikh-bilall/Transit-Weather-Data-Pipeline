@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import TestCase, mock
 
 from support import PROJECT_ROOT, WORKERS_DIR, load_script
+from utils import files
 
 passup_pipeline = load_script("exporter/passup-pipeline.py")
 
@@ -34,12 +35,12 @@ class TestPassupPipeline(TestCase):
             mock.patch.object(
                 subprocess,
                 "run",
-                return_value=mock.Mock(returncode=0),
+                return_value=mock.Mock(returncode=0, stdout="", stderr=""),
             ) as run,
             mock.patch.object(
                 passup_pipeline, "find_source_file", return_value=Path("source.csv")
             ),
-            mock.patch.object(passup_pipeline, "require_file", return_value=True),
+            mock.patch.object(files, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
         ):
             result = passup_pipeline.main(["2023"])
@@ -87,9 +88,9 @@ class TestPassupPipeline(TestCase):
             mock.patch.object(
                 subprocess,
                 "run",
-                side_effect=[mock.Mock(returncode=0), mock.Mock(returncode=1)],
+                side_effect=[mock.Mock(returncode=0, stdout="", stderr=""), mock.Mock(returncode=1, stdout="", stderr="")],
             ) as run,
-            mock.patch.object(passup_pipeline, "require_file", return_value=True),
+            mock.patch.object(files, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
         ):
             result = passup_pipeline.main(["2023"])
@@ -98,7 +99,7 @@ class TestPassupPipeline(TestCase):
         self.assertEqual(run.call_count, 2)
 
     def test_main_skips_neighborhood_merges_when_dataset_is_missing(self):
-        original_require_file = passup_pipeline.require_file
+        original_require_file = files.require_file
         missing_path = Path("missing-neighborhood-dir") / "Neighborhoods.csv"
 
         def require_file(path):
@@ -110,7 +111,7 @@ class TestPassupPipeline(TestCase):
             mock.patch.object(
                 subprocess,
                 "run",
-                return_value=mock.Mock(returncode=0),
+                return_value=mock.Mock(returncode=0, stdout="", stderr=""),
             ) as run,
             mock.patch.object(
                 passup_pipeline, "find_source_file", return_value=Path("source.csv")
@@ -118,7 +119,7 @@ class TestPassupPipeline(TestCase):
             mock.patch.object(
                 passup_pipeline, "NEIGHBORHOODS_CSV", missing_path
             ),
-            mock.patch.object(passup_pipeline, "require_file", side_effect=require_file),
+            mock.patch.object(files, "require_file", side_effect=require_file),
             redirect_stdout(io.StringIO()) as output,
         ):
             result = passup_pipeline.main(["2023"])

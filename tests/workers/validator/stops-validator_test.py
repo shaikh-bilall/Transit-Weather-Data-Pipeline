@@ -55,7 +55,7 @@ class TestStopsValidator(TestCase):
             self.assertEqual(validator.main(["2023"]), 1)
         self.assertEqual(
             output.getvalue().strip(),
-            "Stops Validator Failure: academic year 2023-2024: x: bad",
+            "Stops Validator Failure: academic year 2023-2024 failed validation: x: bad.",
         )
 
 

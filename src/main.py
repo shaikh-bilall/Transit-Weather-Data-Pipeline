@@ -5,8 +5,9 @@ Run from anywhere with:
 
     python src/main.py
 
-The menu runs the exporter, validator and deleter scripts as separate processes
-and reports which of them failed.
+The menu runs the exporter, validator and deleter scripts as separate processes.
+Each prints one line per thing it produces (a month, an academic year, a
+dataset): either that it succeeded, or the first step that failed and why.
 """
 
 from __future__ import annotations
@@ -23,9 +24,18 @@ EXPORTER_DIR = WORKERS_DIR / "exporter"
 VALIDATOR_DIR = WORKERS_DIR / "validator"
 DELETER_DIR = WORKERS_DIR / "deleter"
 UNUSED_DATA_DELETER = DELETER_DIR / "unused-data-deleter.py"
+sys.path.insert(0, str(PACKAGE_DIR / "packages"))
+
+from utils.banner import banner, pipe, status_line  # noqa: E402
+from utils.terminal import BOLD, GREEN, RED, paint  # noqa: E402
 
 # Deleting is not reversible, so it is chosen by typing the whole word.
 DELETE_CHOICE = "delete"
+
+# Downloading also cleans: every exporter downloads and then cleans its data.
+DOWNLOAD_STAGES = ("Download", "Clean")
+VALIDATION_STAGES = ("Validate",)
+DELETE_STAGES = ("Delete",)
 
 HELP_TEXT = """
 ================================================================================
@@ -93,23 +103,13 @@ tables). Only data/db is needed after downloading.
 
 def run_script(script: Path, args: list[str], label: str) -> bool:
     if not script.exists():
-        print(f"\n  Error: script not found: {script}")
+        print(f"{label} Failure: script not found: {script}")
         return False
-
-    print(f"\n> {label}")
-    print(f"  {script.name} {' '.join(args)}")
-
     try:
-        result = subprocess.run(
-            [sys.executable, str(script), *args],
-            cwd=PROJECT_ROOT,
-        )
+        result = subprocess.run([sys.executable, str(script), *args], cwd=PROJECT_ROOT)
     except OSError as error:
-        print(f"  Error: could not run {script.name}: {error}")
+        print(f"{label} Failure: could not run {script.name}: {error}")
         return False
-
-    if result.returncode != 0:
-        print(f"  {label} failed (exit code {result.returncode}).")
     return result.returncode == 0
 
 
@@ -148,31 +148,33 @@ def ask_year_range() -> tuple[int, int]:
             print(f"  Invalid year range: {error}")
 
 
+def start_stage(stages: tuple[str, ...], heading: str) -> None:
+    print(f"\n{pipe(active=stages)}\n {paint(heading, BOLD)}\n", flush=True)
+
+
+def finish_stage(operation: str, succeeded: bool) -> None:
+    if succeeded:
+        print(f"\n{operation} {paint('completed successfully', GREEN)}.")
+    else:
+        print(f"\n{operation} {paint('completed with failures', BOLD, RED)}; see the Failure lines above.")
+
+
 def run_script_suite(
     operation: str,
     scripts: list[tuple[str, Path, bool]],
     start_year: int,
     end_year: int,
+    stages: tuple[str, ...] = (),
 ) -> bool:
-    failures = []
-    print(f"\n{operation} for academic-year range {start_year}-{end_year}")
-
+    start_stage(stages, f"{operation} for academic-year range {start_year}-{end_year}")
+    succeeded = True
     for label, script, year_specific in scripts:
         years = range(start_year, end_year) if year_specific else (None,)
         for year in years:
             arguments = [] if year is None else [str(year)]
-            run_label = label if year is None else f"{label} ({year})"
-            if not run_script(script, arguments, run_label):
-                failures.append(run_label)
-
-    if failures:
-        print(f"\n{operation} completed with {len(failures)} failure(s):")
-        for failure in failures:
-            print(f"  - {failure}")
-        return False
-
-    print(f"\n{operation} completed successfully.")
-    return True
+            succeeded = run_script(script, arguments, label) and succeeded
+    finish_stage(operation, succeeded)
+    return succeeded
 
 
 def run_exporters(start_year: int, end_year: int) -> bool:
@@ -189,6 +191,7 @@ def run_exporters(start_year: int, end_year: int) -> bool:
         ],
         start_year,
         end_year,
+        DOWNLOAD_STAGES,
     )
 
 
@@ -206,12 +209,14 @@ def run_validators(start_year: int, end_year: int) -> bool:
         ],
         start_year,
         end_year,
+        VALIDATION_STAGES,
     )
 
 
 def download_flow() -> None:
     start_year, end_year = ask_year_range()
     run_exporters(start_year, end_year)
+    print(status_line())
 
 
 def validation_flow() -> None:
@@ -220,19 +225,21 @@ def validation_flow() -> None:
 
 
 def delete_flow() -> bool:
-    print("\nDeleting unused data (everything under data/ except data/db)")
-    return run_script(UNUSED_DATA_DELETER, [], "Unused data deleter")
+    start_stage(DELETE_STAGES, "Deleting unused data (everything under data/ except data/db)")
+    succeeded = run_script(UNUSED_DATA_DELETER, [], "Unused Data Deleter")
+    finish_stage("Delete", succeeded)
+    print(status_line())
+    return succeeded
 
 
 def main() -> int:
-    print("Transit & Weather Data Pipeline")
-    print("=" * 32)
+    print(banner())
 
     try:
         while True:
             print("\n[d] Download data")
             print("[v] Validate data")
-            print(f"[{DELETE_CHOICE}] Delete unused data (raw and staging files)")
+            print(f"[{DELETE_CHOICE}] Delete unused data (everything except data/db)")
             print("[h] Help")
             print("[q] Quit")
             choice = ask("> ").lower()

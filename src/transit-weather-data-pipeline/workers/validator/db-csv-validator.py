@@ -7,7 +7,6 @@ against the other data/db/ files, and the contract's extra rules.
 """
 
 import sys
-from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
@@ -21,9 +20,9 @@ from dbcheck.keys import collect_references, other_shard_keys
 from dbcheck.problems import Problems
 from utils.cli import academic_year_parser
 from utils.csv_checks import allow_long_fields
-from utils.months import academic_year_months
+from utils.months import academic_year_label, academic_year_months
 from utils.paths import DB_DIRS, DB_SCHEMA_SQL
-from utils.reporting import report_failure, report_success
+from utils.reporting import report_validation
 
 OPERATION = "Database CSV Validator"
 DB_DIR = DB_DIRS["processed"]
@@ -40,22 +39,22 @@ def parse_args(args=None):
 
 
 def validate_db_data(year, db_dir=DB_DIR, schema_path=DB_SCHEMA_SQL):
-    """Return (errors, notes, row counts per table)."""
+    """Return the problems found, as one message per problem."""
     db_dir = Path(db_dir)
     try:
         tables = pipeline_tables(load_schema(schema_path))
     except (OSError, ValueError) as error:
-        return [f"Could not read schema.sql: {error}"], [], {}
+        return [f"Could not read schema.sql: {error}"]
     if not db_dir.is_dir():
-        return [f"Required directory does not exist: {db_dir}"], [], {}
+        return [f"Required directory does not exist: {db_dir}"]
 
     problems = Problems()
     singles, shards = classify_files(db_dir, tables, problems)
     targets = validation_targets(tables, singles, shards, academic_year_months(year), problems)
     with closing(open_schema_database(schema_path)) as schema_db:
         schema_db.isolation_level = None
-        counts, duplicates = _validate_targets(tables, targets, singles, shards, problems, schema_db)
-    return problems.messages(), _duplicate_notes(duplicates), dict(counts)
+        _validate_targets(tables, targets, singles, shards, problems, schema_db)
+    return problems.messages()
 
 
 def _validate_targets(tables, targets, singles, shards, problems, schema_db):
@@ -65,38 +64,14 @@ def _validate_targets(tables, targets, singles, shards, problems, schema_db):
         table.name: other_shard_keys(table, target_paths, singles, shards)
         for table in tables.values()
     }
-    counts = Counter()
-    duplicates = Counter()
     for table, path, period in targets:
-        counts[table.name] += validate_file(
-            path, table, references, problems, period, shared[table.name], duplicates, schema_db
-        )
-    return counts, duplicates
-
-
-def _duplicate_notes(duplicates):
-    if not duplicates:
-        return []
-    per_file = ", ".join(f"{name} {n}" for name, n in sorted(duplicates.items()))
-    return [
-        f"{sum(duplicates.values())} row(s) repeat an earlier row exactly and will "
-        f"be dropped by the database ({per_file})"
-    ]
+        validate_file(path, table, references, problems, period, shared[table.name], schema_db)
 
 
 def main(args=None):
     config = parse_args(args)
-    errors, notes, counts = validate_db_data(config.year, schema_path=config.schema)
-    period = f"academic year {config.year}-{config.year + 1}"
-    note_text = f" Notes: {'; '.join(notes)}." if notes else ""
-
-    if errors:
-        report_failure(OPERATION, f"{period}: {'; '.join(errors)}.{note_text}")
-        return 1
-
-    rows = ", ".join(f"{name} {count}" for name, count in counts.items())
-    report_success(OPERATION, f"{period} passed validation successfully ({rows} rows).{note_text}")
-    return 0
+    errors = validate_db_data(config.year, schema_path=config.schema)
+    return report_validation(OPERATION, academic_year_label(config.year), errors)
 
 
 if __name__ == "__main__":

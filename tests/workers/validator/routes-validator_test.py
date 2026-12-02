@@ -60,7 +60,7 @@ class TestRoutesValidator(TestCase):
             self.assertEqual(validator.main(["2023"]), 1)
         self.assertEqual(
             output.getvalue().strip(),
-            "Routes Validator Failure: academic year 2023-2024: x: bad",
+            "Routes Validator Failure: academic year 2023-2024 failed validation: x: bad.",
         )
 
 

@@ -9,9 +9,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages"))
 from utils.cli import academic_year_parser
 from utils.csv_checks import check_monthly_csv_files
 from utils.filenames import transit_filename
-from utils.months import academic_year_months
+from utils.months import academic_year_label, academic_year_months
 from utils.paths import TRANSIT_DIRS
-from utils.reporting import report_failure, report_success
+from utils.reporting import report_validation
 
 OPERATION = "Transit Validator"
 TRANSIT_DIR = TRANSIT_DIRS["processed"]
@@ -39,13 +39,7 @@ def validate_transit_data(year, transit_dir=TRANSIT_DIR):
 
 def main(args=None):
     year = parse_args(args).year
-    errors = validate_transit_data(year)
-    period = f"academic year {year}-{year + 1}"
-    if errors:
-        report_failure(OPERATION, f"{period}: {'; '.join(errors)}")
-        return 1
-    report_success(OPERATION, f"{period} passed validation successfully.")
-    return 0
+    return report_validation(OPERATION, academic_year_label(year), validate_transit_data(year))
 
 
 if __name__ == "__main__":

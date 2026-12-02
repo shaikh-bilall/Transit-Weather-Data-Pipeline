@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import TestCase, mock
 
 from support import PROJECT_ROOT, WORKERS_DIR, load_script
+from utils import files
 
 transit_pipeline = load_script("exporter/transit-pipeline.py")
 
@@ -43,7 +44,7 @@ class TestTransitPipeline(TestCase):
                 "run",
                 return_value=finished(),
             ) as run,
-            mock.patch.object(transit_pipeline, "require_file", return_value=True),
+            mock.patch.object(files, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
         ):
             result = transit_pipeline.main(["2023"])
@@ -83,7 +84,7 @@ class TestTransitPipeline(TestCase):
                     1 if command[2:] == ["--year", "2023", "--month", "9"] else 0
                 ),
             ) as run,
-            mock.patch.object(transit_pipeline, "require_file", return_value=True),
+            mock.patch.object(files, "require_file", return_value=True),
             redirect_stdout(io.StringIO()) as output,
         ):
             result = transit_pipeline.main(["2023"])
@@ -95,7 +96,10 @@ class TestTransitPipeline(TestCase):
         self.assertEqual(run.call_count, 15)
         self.assertNotIn("on_time_performance_2023_09.csv", cleaned)
         self.assertEqual(len(cleaned), 7)
-        self.assertIn("2023-09 download", output.getvalue())
+        lines = output.getvalue().splitlines()
+        self.assertEqual(len(lines), 8)
+        self.assertEqual(lines[0], "Transit Pipeline Failure: Sep-2023 failed at download: exited with code 1.")
+        self.assertEqual(lines[1], "Transit Pipeline Success: Oct-2023 processed successfully.")
 
     def test_main_skips_cleaner_when_downloader_did_not_create_input_file(self):
         with (

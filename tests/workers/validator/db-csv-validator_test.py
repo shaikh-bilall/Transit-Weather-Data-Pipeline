@@ -31,11 +31,10 @@ class TestDbCsvValidator(TestCase):
         self.temp_dir.cleanup()
 
     def validate(self, year=2023):
-        errors, notes, _counts = validator.validate_db_data(year, self.db_dir, SCHEMA_SQL)
-        return errors, notes
+        return validator.validate_db_data(year, self.db_dir, SCHEMA_SQL)
 
     def assertError(self, *fragments):
-        errors, _notes = self.validate()
+        errors = self.validate()
         matching = [e for e in errors if all(f in e for f in fragments)]
         self.assertTrue(matching, f"no error containing {fragments}; errors: {errors}")
         return matching[0]
@@ -49,21 +48,14 @@ class TestDbCsvValidator(TestCase):
     # ---------------------------------------------------------------- valid
 
     def test_valid_db_passes(self):
-        errors, notes = self.validate()
-        self.assertEqual(errors, [])
-        self.assertEqual(notes, [])
-
-    def test_counts_rows_per_table(self):
-        _errors, _notes, counts = validator.validate_db_data(2023, self.db_dir, SCHEMA_SQL)
-        self.assertEqual(counts["Performance"], 24)
-        self.assertEqual(counts["BusStop"], 2)
+        self.assertEqual(self.validate(), [])
 
     def test_missing_directory(self):
-        errors, _notes, _counts = validator.validate_db_data(2023, self.db_dir / "missing", SCHEMA_SQL)
+        errors = validator.validate_db_data(2023, self.db_dir / "missing", SCHEMA_SQL)
         self.assertTrue(any("does not exist" in e for e in errors))
 
     def test_missing_schema(self):
-        errors, _notes, _counts = validator.validate_db_data(2023, self.db_dir, Path("missing.sql"))
+        errors = validator.validate_db_data(2023, self.db_dir, Path("missing.sql"))
         self.assertTrue(any("schema.sql" in e for e in errors))
 
     # ------------------------------------------------------- file names
@@ -73,7 +65,7 @@ class TestDbCsvValidator(TestCase):
         self.assertError("Performance-2024-01.csv", "is missing")
 
     def test_other_years_shards_are_not_required(self):
-        errors, _notes = self.validate(2022)
+        errors = self.validate(2022)
         self.assertTrue(any("Performance-2022-09.csv" in e for e in errors))
         self.assertFalse(any("Performance-2023-09.csv: is missing" in e for e in errors))
 
@@ -143,7 +135,7 @@ class TestDbCsvValidator(TestCase):
     def test_column_order_may_differ(self):
         write_csv(self.db_dir / "BusRoute.csv", ["RouteDestination", "RouteNumber"],
                   [["Polo Park", "11"], ["Downtown", "BLUE"]])
-        self.assertEqual(self.validate()[0], [])
+        self.assertEqual(self.validate(), [])
 
     def test_wrong_field_count(self):
         path = self.db_dir / "BusRoute.csv"
@@ -214,16 +206,10 @@ class TestDbCsvValidator(TestCase):
 
     # ------------------------------------------------------- keys
 
-    def test_exact_duplicate_rows_are_allowed_and_noted(self):
+    def test_exact_duplicate_rows_are_allowed(self):
         row = ["11", "Polo Park", "10001", "2023-09-01", "08:00:00", "08:15:00", "-30"]
         self.write_performance([row, row, row])
-        errors, notes = self.validate()
-        self.assertEqual(errors, [])
-        self.assertEqual(
-            notes,
-            ["2 row(s) repeat an earlier row exactly and will be dropped by the "
-             "database (Performance-2023-09.csv 2)"],
-        )
+        self.assertEqual(self.validate(), [])
 
     def test_repeated_primary_key_with_other_values_is_an_error(self):
         self.write_passups([
@@ -235,10 +221,10 @@ class TestDbCsvValidator(TestCase):
     def test_exact_duplicate_row_is_not_a_unique_violation(self):
         write_csv(self.db_dir / "Neighborhood.csv", ["Name", "NeighborhoodID", "Polygon"],
                   [["Downtown", 1, "P"], ["Downtown", 1, "P"], ["Wolseley", 2, "P"]])
-        self.assertEqual(self.validate()[0], [])
+        self.assertEqual(self.validate(), [])
 
     def test_rows_differing_only_in_deviation_are_distinct(self):
-        self.assertEqual(self.validate()[0], [])  # the fixture has two such rows
+        self.assertEqual(self.validate(), [])  # the fixture has two such rows
 
     def test_duplicate_passup_id_across_shards_of_this_year(self):
         self.write_passups([[1, "Full Bus Pass-Up", "2023-10-01", "08:20:00", "08:00:00", "-97.14", "49.89", "11", "Polo Park", "Downtown"]], "2023-10")
@@ -249,15 +235,13 @@ class TestDbCsvValidator(TestCase):
         self.write_passups([[5, "Full Bus Pass-Up", "2022-09-01", "08:20:00", "08:00:00", "-97.14", "49.89", "11", "Polo Park", "Downtown"]], "2022-09")
         self.assertError("PassUp-2023-11.csv", "repeats a primary key (PassUpID)")
 
-    def test_repeated_route_destination_is_an_exact_duplicate_note(self):
+    def test_repeated_route_destination_is_an_allowed_exact_duplicate(self):
         # BusRoute is all key: a repeated pair is an exact duplicate, which the
-        # database drops on load, so it is noted rather than an error.
+        # database drops on load, so it is not an error.
         write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination"], [
             ["11", "Polo Park"], ["11", "Polo Park"], ["BLUE", "Downtown"],
         ])
-        errors, notes = self.validate()
-        self.assertEqual(errors, [])
-        self.assertTrue(any("BusRoute.csv" in note for note in notes))
+        self.assertEqual(self.validate(), [])
 
     def test_unique_neighborhood_id(self):
         write_csv(self.db_dir / "Neighborhood.csv", ["Name", "NeighborhoodID", "Polygon"],
@@ -303,7 +287,7 @@ class TestDbCsvValidator(TestCase):
         self.assertError("StoppedAt.csv", "(RouteNumber, RouteDestination) not in BusRoute")
 
     def test_leading_zero_stop_numbers_match_as_text(self):
-        self.assertEqual(self.validate()[0], [])  # 01002 is referenced as text
+        self.assertEqual(self.validate(), [])  # 01002 is referenced as text
 
     # ------------------------------------------------------- checks
 
@@ -343,35 +327,35 @@ class TestDbCsvValidator(TestCase):
         write_csv(self.db_dir / "BusRoute.csv", ["RouteNumber", "RouteDestination"], [
             ["11", "Polo Park"], ["BLUE", "Downtown"], ["12", "Unused"],
         ])
-        self.assertEqual(self.validate(), ([], []))
+        self.assertEqual(self.validate(), [])
 
     # ------------------------------------------------------- CLI
 
     def test_main_reports_success_in_one_line(self):
         output = io.StringIO()
         with (
-            mock.patch.object(validator, "validate_db_data", return_value=([], [], {"BusStop": 2})),
+            mock.patch.object(validator, "validate_db_data", return_value=[]),
             redirect_stdout(output),
         ):
             result = validator.main(["2023"])
         self.assertEqual(result, 0)
         text = output.getvalue().strip()
-        self.assertEqual(len(text.splitlines()), 1)
-        self.assertIn("Database CSV Validator Success: academic year 2023-2024 passed", text)
-        self.assertIn("BusStop 2", text)
+        self.assertEqual(text, "Database CSV Validator Success: academic year 2023-2024 passed validation successfully.")
 
     def test_main_reports_failure_in_one_line(self):
         output = io.StringIO()
         with (
-            mock.patch.object(validator, "validate_db_data", return_value=(["a: bad", "b: worse"], ["note"], {})),
+            mock.patch.object(validator, "validate_db_data", return_value=["a: bad", "b: worse"]),
             redirect_stdout(output),
         ):
             result = validator.main(["2023"])
         self.assertEqual(result, 1)
         text = output.getvalue().strip()
-        self.assertEqual(len(text.splitlines()), 1)
-        self.assertIn("Database CSV Validator Failure: academic year 2023-2024: a: bad; b: worse.", text)
-        self.assertIn("Notes: note.", text)
+        self.assertEqual(
+            text,
+            "Database CSV Validator Failure: academic year 2023-2024 failed validation: a: bad "
+            "(and 1 more problem(s)).",
+        )
 
 
 if __name__ == "__main__":

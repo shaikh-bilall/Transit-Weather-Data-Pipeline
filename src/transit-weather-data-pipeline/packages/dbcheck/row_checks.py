@@ -53,13 +53,12 @@ class KeyCheck:
     """Primary key and UNIQUE columns, across this file and the shards in ``shared_keys``.
 
     A row identical to an earlier row with the same primary key is a duplicate the
-    database drops: it is counted in ``duplicates``, not reported.
+    database drops, so it is not reported.
     """
 
-    def __init__(self, context, shared_keys, duplicates):
+    def __init__(self, context, shared_keys):
         table = context.table
         self.context = context
-        self.duplicates = duplicates
         self.keys = [table.primary_key, *table.unique]
         self.positions = [[context.index[c] for c in key] for key in self.keys]
         self.seen = [shared_keys.get(key, set()) for key in self.keys]
@@ -73,7 +72,6 @@ class KeyCheck:
                 continue
             digest = key_digest(values)
             if k == 0 and self._is_duplicate_row(digest, row):
-                self._count_duplicate()
                 return
             if k == 0 and not self.key_is_row:
                 self.row_by_key.setdefault(digest, key_digest(row))
@@ -87,10 +85,6 @@ class KeyCheck:
         return digest in self.seen[0] and (
             self.key_is_row or self.row_by_key.get(digest) == key_digest(row)
         )
-
-    def _count_duplicate(self):
-        if self.duplicates is not None:
-            self.duplicates[self.context.filename] += 1
 
 
 class ForeignKeyCheck:
@@ -187,9 +181,9 @@ class ShardMonthCheck:
             self.context.report(f"has {SHARD_DATE_COLUMN} outside {self.prefix[:-1]}", line, value)
 
 
-def build_row_checks(context, references, period, shared_keys, duplicates, schema_db=None):
+def build_row_checks(context, references, period, shared_keys, schema_db=None):
     table = context.table
-    checks = [ValueCheck(context), KeyCheck(context, shared_keys, duplicates)]
+    checks = [ValueCheck(context), KeyCheck(context, shared_keys)]
     checks += [
         ForeignKeyCheck(context, fk, references[fk])
         for fk in table.foreign_keys

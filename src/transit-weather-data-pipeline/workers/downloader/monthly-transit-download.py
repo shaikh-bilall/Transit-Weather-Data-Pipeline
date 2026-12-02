@@ -16,7 +16,7 @@ from utils.cli import add_month_name_argument, resolve_month_name
 from utils.downloads import download_file
 from utils.filenames import transit_source_stem
 from utils.paths import TRANSIT_DIRS
-from utils.reporting import describe_status, report_failure, report_success
+from utils.reporting import report_failure, report_success
 
 OPERATION = "Transit Downloader"
 BASE_URL = (
@@ -94,18 +94,24 @@ def download_month(year, month, raw_dir, staging_dir):
     return zip_path, zip_status, csv_path, csv_status
 
 
+def describe_month(csv_path, zip_status, csv_status):
+    if csv_status == "skipped":
+        return f"{csv_path.name} is already available."
+    if zip_status == "downloaded":
+        return f"{csv_path.name} was downloaded and extracted successfully."
+    return f"{csv_path.name} was extracted successfully."
+
+
 def main(args=None):
     config = parse_args(args)
     try:
-        zip_path, zip_status, csv_path, csv_status = download_month(
+        _zip_path, zip_status, csv_path, csv_status = download_month(
             config.year, config.month_num, TRANSIT_DIRS["raw"], TRANSIT_DIRS["staging"]
         )
     except (OSError, RuntimeError, ValueError) as error:
         report_failure(OPERATION, error)
         sys.exit(1)
-    if zip_status is not None:
-        report_success(OPERATION, describe_status(zip_path, zip_status))
-    report_success(OPERATION, describe_status(csv_path, csv_status))
+    report_success(OPERATION, describe_month(csv_path, zip_status, csv_status))
     return csv_path
 
 

@@ -32,7 +32,7 @@ class TestDbCsvPipeline(TestCase):
 
         def fake_run(script, arguments):
             calls.append((script.name, tuple(arguments)))
-            return statuses.get((script.name, tuple(arguments)), 0)
+            return statuses.get((script.name, tuple(arguments)))
 
         output = io.StringIO()
         with mock.patch.object(pipeline, "run_script", side_effect=fake_run), redirect_stdout(output):
@@ -59,22 +59,24 @@ class TestDbCsvPipeline(TestCase):
 
     def test_normalizer_error_skips_that_months_shard(self):
         key = ("passup-route-normalizer.py", ("--year", "2024", "--month", "1"))
-        result, calls, _output = self.run_main({key: 1})
+        result, calls, _output = self.run_main({key: "boom"})
         self.assertEqual(result, 1)
         self.assertNotIn(("db-passup-writer.py", ("--year", "2024", "--month", "1")), calls)
         self.assertIn(("db-passup-writer.py", ("--year", "2024", "--month", "2")), calls)
 
     def test_transit_failure_does_not_block_passups(self):
         key = ("db-transit-writer.py", ("--year", "2023", "--month", "10"))
-        result, calls, output = self.run_main({key: 1})
+        result, calls, output = self.run_main({key: "boom"})
         self.assertEqual(result, 1)
         self.assertEqual(sum(name == "db-passup-writer.py" for name, _ in calls), 8)
-        self.assertIn("Performance 2023-10", output)
+        self.assertIn("Database CSV Pipeline Failure: Oct-2023 failed at Performance write: boom\n", output)
 
-    def test_failure_is_one_line(self):
-        _result, _calls, output = self.run_main({("db-static-writer.py", ()): 1})
-        self.assertEqual(len(output.strip().splitlines()), 1)
-        self.assertIn("Database CSV Pipeline Failure: 1 step(s) failed: Database static tables.", output)
+    def test_one_line_for_the_static_tables_and_each_month(self):
+        _result, _calls, output = self.run_main({("db-static-writer.py", ()): "boom"})
+        lines = output.splitlines()
+        self.assertEqual(len(lines), 1 + len(MONTHS))
+        self.assertEqual(lines[0], "Database CSV Pipeline Failure: Static tables failed at write: boom")
+        self.assertEqual(lines[1], "Database CSV Pipeline Success: Sep-2023 processed successfully.")
 
 
 if __name__ == "__main__":

@@ -30,11 +30,11 @@ On Windows, if `python` is not on `PATH`, you can try `py -3.13 src\main.py`. To
 
 Choose an option from the menu:
 
-- `d` — download data
-- `v` — validate data
-- `delete` — delete unused data (type the whole word)
-- `h` — show help
-- `q` — quit
+- `d` — Download data
+- `v` — Validate data
+- `delete` — Delete unused data (everything except data/db)
+- `h` — Show help
+- `q` — Quit
 
 For downloads or validation, enter the requested year range in `yyyy-yyyy` format. Each year is the starting year of an academic year that runs from September through the following April. The range includes the first year and excludes the second year; for example, `2023-2024` selects only the academic year starting in 2023, and `2022-2024` selects the academic years starting in 2022 and 2023. It is recommended to validate the downloaded files after all downloads are completed. If a provider rejects a download, check your internet connection and retry. Files already downloaded are skipped if not deleted.
 

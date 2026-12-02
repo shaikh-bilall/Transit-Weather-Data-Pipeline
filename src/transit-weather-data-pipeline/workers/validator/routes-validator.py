@@ -14,7 +14,8 @@ from utils.cli import academic_year_parser
 from utils.csv_checks import has_data_row, validate_csv_header
 from utils.filenames import routes_filename
 from utils.paths import ROUTES_DIRS
-from utils.reporting import report_failure, report_success
+from utils.months import academic_year_label
+from utils.reporting import report_validation
 from utils.route_destinations import ROUTE_DESTINATION_COLUMN, ROUTE_NUMBER_COLUMN
 
 OPERATION = "Routes Validator"
@@ -78,13 +79,7 @@ def validate_routes_data(year, processed_dir=ROUTES_DIR):
 
 def main(args=None):
     year = parse_args(args).year
-    errors = validate_routes_data(year)
-    period = f"academic year {year}-{year + 1}"
-    if errors:
-        report_failure(OPERATION, f"{period}: {'; '.join(errors)}")
-        return 1
-    report_success(OPERATION, f"{period} passed validation successfully.")
-    return 0
+    return report_validation(OPERATION, academic_year_label(year), validate_routes_data(year))
 
 
 if __name__ == "__main__":

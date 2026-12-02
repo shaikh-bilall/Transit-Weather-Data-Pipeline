@@ -17,11 +17,11 @@ from utils.filenames import (
     passup_filename,
     passup_neighborhood_filename,
 )
-from utils.files import matching_files, missing_file_error, require_file
-from utils.months import MONTH_ABBR, academic_year_months
+from utils.files import file_step, matching_files
+from utils.months import academic_year_months, month_label
 from utils.paths import NEIGHBORHOOD_DIRS, PASSUP_DIRS
-from utils.reporting import report_steps
-from utils.scripts import month_arguments, run_script, year_arguments
+from utils.reporting import exit_code, report_outcome
+from utils.scripts import first_failure, month_arguments, run_script, step_failure, year_arguments
 
 OPERATION = "Pass-up Pipeline"
 DOWNLOADER = WORKERS_DIR / "downloader" / "passup-download.py"
@@ -45,64 +45,50 @@ def find_source_file(directory):
     return matches[-1] if matches else None
 
 
-def download_neighborhoods(failures):
-    if run_script(NEIGHBORHOOD_DOWNLOADER, []) != 0:
-        failures.append("Neighborhood download")
-        return False
-    if not require_file(NEIGHBORHOODS_CSV):
-        failures.append(missing_file_error(NEIGHBORHOODS_CSV))
-        return False
-    return True
+def neighborhoods_failure():
+    return first_failure([
+        lambda: step_failure("neighborhood download", run_script(NEIGHBORHOOD_DOWNLOADER, [])),
+        lambda: file_step("neighborhood download", NEIGHBORHOODS_CSV),
+    ])
 
 
-def download_passups(year, failures):
-    label = f"Pass-up download ({year})"
-    if run_script(DOWNLOADER, year_arguments(year)) != 0:
-        failures.append(label)
-        return False
-    source = find_source_file(RAW_DIR)
-    if source is None:
-        failures.append("Pass-up download output missing")
-        return False
-    if not require_file(source):
-        failures.append(missing_file_error(source))
-        return False
-    return True
+def passups_failure(year):
+    def source_failure():
+        source = find_source_file(RAW_DIR)
+        if source is None:
+            return f"download: no pass-up snapshot matching {PASSUP_SNAPSHOT_GLOB} in {RAW_DIR}"
+        return file_step("download", source)
+
+    return first_failure([
+        lambda: step_failure("download", run_script(DOWNLOADER, year_arguments(year))),
+        source_failure,
+    ])
 
 
-def clean_month(year, month, failures):
-    period = f"{MONTH_ABBR[month]}-{year}"
-    if run_script(CLEANER, month_arguments(year, month)) != 0:
-        failures.append(f"Pass-up clean ({period})")
-        return False
-    staged_path = STAGING_DIR / passup_filename(year, month)
-    if not require_file(staged_path):
-        failures.append(missing_file_error(staged_path))
-        return False
-    return True
-
-
-def merge_month(year, month, failures):
-    label = f"Pass-up neighborhood merge ({MONTH_ABBR[month]}-{year})"
-    if run_script(NEIGHBORHOOD_MERGER, ["--input-filename", passup_filename(year, month)]) != 0:
-        failures.append(label)
-        return
-    output_path = PROCESSED_DIR / passup_neighborhood_filename(year, month)
-    if not require_file(output_path):
-        failures.append(missing_file_error(output_path))
+def month_failure(year, month, download_failure, neighborhood_failure):
+    filename = passup_filename(year, month)
+    return first_failure([
+        lambda: download_failure,
+        lambda: step_failure("clean", run_script(CLEANER, month_arguments(year, month))),
+        lambda: file_step("clean", STAGING_DIR / filename),
+        lambda: neighborhood_failure,
+        lambda: step_failure("neighborhood merge", run_script(NEIGHBORHOOD_MERGER, ["--input-filename", filename])),
+        lambda: file_step("neighborhood merge", PROCESSED_DIR / passup_neighborhood_filename(year, month)),
+    ])
 
 
 def main(args=None):
     year = parse_args(args).year
-    failures = []
-    has_neighborhoods = download_neighborhoods(failures)
-    if download_passups(year, failures):
-        for month_year, month in academic_year_months(year):
-            if clean_month(month_year, month, failures) and has_neighborhoods:
-                merge_month(month_year, month, failures)
-    return report_steps(
-        OPERATION, failures, f"academic year {year}-{year + 1} was processed successfully."
-    )
+    neighborhood_failure = neighborhoods_failure()
+    download_failure = passups_failure(year)
+    return exit_code([
+        report_outcome(
+            OPERATION,
+            month_label(month_year, month),
+            month_failure(month_year, month, download_failure, neighborhood_failure),
+        )
+        for month_year, month in academic_year_months(year)
+    ])
 
 
 if __name__ == "__main__":

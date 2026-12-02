@@ -108,12 +108,12 @@ class TestDownload(TestCase):
                 mock.patch.object(urllib.request, "urlretrieve", side_effect=save_zip),
                 redirect_stdout(output),
             ):
-                paths, missing = gtfs_archives.download_gtfs_year(2023, "Test", raw_dir)
+                paths, missing = gtfs_archives.download_gtfs_year(2023, raw_dir)
             # Archives download at the same time; paths still come back in season order.
             self.assertCountEqual(downloaded, ["2023-06-18.zip", "2023-09-03.zip"])
             self.assertEqual([p.name for p in paths], ["2023-06-18.zip", "2023-09-03.zip"])
             self.assertEqual(missing, ["Next Summer"])
-            self.assertIn("Test Success: 2023-06-18.zip (Previous Summer)", output.getvalue())
+            self.assertEqual(output.getvalue(), "")
 
     def test_published_archives_must_be_downloaded(self):
         with tempfile.TemporaryDirectory() as tmpdir:

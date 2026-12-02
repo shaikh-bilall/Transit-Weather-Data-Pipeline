@@ -52,7 +52,11 @@ class TestRoutesDownloader(TestCase):
             ):
                 route_download.main(["--year", "2023"])
             retrieve.assert_not_called()
-            self.assertIn("2023-09-03.zip (Fall) is already available.", output.getvalue())
+            self.assertEqual(
+                output.getvalue(),
+                "Routes Downloader Success: 2 archive(s) of academic year 2023-2024 are available. "
+                "No archive is published for: Next Summer.\n",
+            )
 
     def test_main_reports_an_unknown_year_as_failure(self):
         output = io.StringIO()

@@ -4,7 +4,8 @@
 Hourly observations come one month at a time; snow on the ground only comes in
 the daily data, one calendar year at a time, which is cleaned into Fall and
 Winter files and merged into each month's hourly data. Every month and year is
-downloaded at the same time before any cleaning starts.
+downloaded at the same time before any cleaning starts. A month's result
+includes the daily year its snow comes from.
 """
 
 import sys
@@ -22,11 +23,18 @@ from utils.filenames import (
     hourly_weather_source_glob,
     merged_weather_filename,
 )
-from utils.files import matching_files, require_file
-from utils.months import SEASONS, academic_year_months, season_of, season_year
+from utils.files import file_step, matching_files
+from utils.months import SEASONS, academic_year_months, month_label, season_of, season_year
 from utils.paths import WEATHER_DAILY_DIRS, WEATHER_DIRS, WEATHER_HOURLY_DIRS
-from utils.reporting import report_steps
-from utils.scripts import month_arguments, run_script, run_scripts_concurrently, year_arguments
+from utils.reporting import exit_code, report_outcome
+from utils.scripts import (
+    first_failure,
+    month_arguments,
+    run_script,
+    run_scripts_concurrently,
+    step_failure,
+    year_arguments,
+)
 
 OPERATION = "Weather Pipeline"
 DOWNLOADER_DIR = WORKERS_DIR / "downloader"
@@ -56,101 +64,92 @@ def find_source_file(directory, pattern):
     return matches[0] if matches else None
 
 
+def missing_source_failure(step, directory, pattern):
+    return f"{step}: no downloaded file matching {pattern} in {directory}"
+
+
 class WeatherRun:
-    """One academic year's run; each stage records its failures and what later stages can use."""
+    """One academic year's run; each stage records its steps' failures (None when a step passed)."""
 
     def __init__(self, year):
         self.year = year
         self.months = academic_year_months(year)
         self.daily_years = (year, year + 1)
-        self.failures = []
-        self.daily_downloaded = {}
-        self.hourly_downloaded = {}
-        self.daily_cleaned = {}
-
-    def _run(self, script, arguments, label):
-        succeeded = run_script(script, arguments) == 0
-        if not succeeded:
-            self.failures.append(label)
-        return succeeded
+        self.daily_downloads = {}
+        self.hourly_downloads = {}
+        self.daily_cleans = {}
 
     def download(self):
         """Download both daily years and every hourly month at the same time."""
-        downloads = [
-            (DAILY_DOWNLOADER, year_arguments(daily_year), f"Daily download ({daily_year})")
-            for daily_year in self.daily_years
-        ] + [
-            (HOURLY_DOWNLOADER, month_arguments(year, month), f"Hourly download ({month:02d}-{year})")
-            for year, month in self.months
+        runs = [(DAILY_DOWNLOADER, year_arguments(daily_year)) for daily_year in self.daily_years] + [
+            (HOURLY_DOWNLOADER, month_arguments(year, month)) for year, month in self.months
         ]
-        exit_codes = run_scripts_concurrently((script, arguments) for script, arguments, _ in downloads)
-        succeeded = []
-        for (_script, _arguments, label), code in zip(downloads, exit_codes):
-            succeeded.append(code == 0)
-            if code != 0:
-                self.failures.append(label)
+        reasons = run_scripts_concurrently(runs)
         daily_count = len(self.daily_years)
-        self.daily_downloaded = dict(zip(self.daily_years, succeeded[:daily_count]))
-        self.hourly_downloaded = dict(zip(self.months, succeeded[daily_count:]))
+        self.daily_downloads = {
+            daily_year: step_failure("daily download", reason)
+            for daily_year, reason in zip(self.daily_years, reasons[:daily_count])
+        }
+        self.hourly_downloads = {
+            period: step_failure("hourly download", reason)
+            for period, reason in zip(self.months, reasons[daily_count:])
+        }
 
     def clean_daily(self):
         for daily_year in self.daily_years:
-            if self.daily_downloaded[daily_year]:
-                self._clean_daily_year(daily_year)
+            failure = self.daily_downloads[daily_year] or self._clean_daily_year(daily_year)
+            for season in SEASONS:
+                self.daily_cleans[(daily_year, season)] = failure or file_step(
+                    "daily clean", STAGING_DAILY_DIR / daily_weather_filename(season, daily_year)
+                )
 
     def _clean_daily_year(self, daily_year):
-        raw_file = find_source_file(RAW_DAILY_DIR, daily_weather_source_glob(daily_year))
+        pattern = daily_weather_source_glob(daily_year)
+        raw_file = find_source_file(RAW_DAILY_DIR, pattern)
         if raw_file is None:
-            self.failures.append(f"Daily source file missing ({daily_year})")
-            return
-        if not self._run(DAILY_CLEANER, ["--input-filename", raw_file.name], f"Daily clean ({daily_year})"):
-            return
-        for season in SEASONS:
-            cleaned = require_file(STAGING_DAILY_DIR / daily_weather_filename(season, daily_year))
-            self.daily_cleaned[(daily_year, season)] = cleaned
-            if not cleaned:
-                self.failures.append(f"Daily clean output missing ({season}-{daily_year})")
+            return missing_source_failure("daily clean", RAW_DAILY_DIR, pattern)
+        return step_failure("daily clean", run_script(DAILY_CLEANER, ["--input-filename", raw_file.name]))
 
     def clean_hourly_and_merge(self):
-        for year, month in self.months:
-            if self.hourly_downloaded[(year, month)] and self._clean_hourly_month(year, month):
-                self._merge_month(year, month)
+        """Clean and merge each month, reporting it as soon as it is done; return whether each passed."""
+        return [
+            report_outcome(OPERATION, month_label(year, month), self._month_failure(year, month))
+            for year, month in self.months
+        ]
 
-    def _clean_hourly_month(self, year, month):
-        raw_file = find_source_file(RAW_HOURLY_DIR, hourly_weather_source_glob(year, month))
-        if raw_file is None:
-            self.failures.append(f"Hourly source file missing ({month:02d}-{year})")
-            return False
-        label = f"Hourly clean ({month:02d}-{year})"
-        if not self._run(HOURLY_CLEANER, ["--input-filename", raw_file.name], label):
-            return False
-        if not require_file(STAGING_HOURLY_DIR / hourly_weather_filename(year, month)):
-            self.failures.append(f"{label} output missing")
-            return False
-        return True
-
-    def _merge_month(self, year, month):
+    def _month_failure(self, year, month):
         season = season_of(month)
         daily_year = season_year(self.year, season)
-        if not self.daily_cleaned.get((daily_year, season), False):
-            return
-        label = f"Weather merge ({month:02d}-{year})"
+        hourly_failure = first_failure([
+            lambda: self.hourly_downloads[(year, month)],
+            lambda: self._clean_hourly_month(year, month),
+            lambda: file_step("hourly clean", STAGING_HOURLY_DIR / hourly_weather_filename(year, month)),
+        ])
+        return first_failure([
+            lambda: self.daily_downloads[daily_year],
+            lambda: hourly_failure,
+            lambda: self.daily_cleans[(daily_year, season)],
+            lambda: self._merge_month(year, month, season, daily_year),
+            lambda: file_step("merge", PROCESSED_DIR / merged_weather_filename(year, month)),
+        ])
+
+    def _clean_hourly_month(self, year, month):
+        pattern = hourly_weather_source_glob(year, month)
+        raw_file = find_source_file(RAW_HOURLY_DIR, pattern)
+        if raw_file is None:
+            return missing_source_failure("hourly clean", RAW_HOURLY_DIR, pattern)
+        return step_failure("hourly clean", run_script(HOURLY_CLEANER, ["--input-filename", raw_file.name]))
+
+    def _merge_month(self, year, month, season, daily_year):
         arguments = ["--daily-filename", daily_weather_filename(season, daily_year), "--month", str(month)]
-        if not self._run(WEATHER_MERGER, arguments, label):
-            return
-        if not require_file(PROCESSED_DIR / merged_weather_filename(year, month)):
-            self.failures.append(f"{label} output missing")
+        return step_failure("merge", run_script(WEATHER_MERGER, arguments))
 
 
 def main(args=None):
-    year = parse_args(args).year
-    run = WeatherRun(year)
+    run = WeatherRun(parse_args(args).year)
     run.download()
     run.clean_daily()
-    run.clean_hourly_and_merge()
-    return report_steps(
-        OPERATION, run.failures, f"academic year {year}-{year + 1} was processed successfully."
-    )
+    return exit_code(run.clean_hourly_and_merge())
 
 
 if __name__ == "__main__":

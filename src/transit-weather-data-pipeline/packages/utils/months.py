@@ -40,6 +40,14 @@ def academic_year_of(year, month):
     return year if month >= FALL_MONTHS.start else year - 1
 
 
+def month_label(year, month):
+    return f"{MONTH_ABBR[month]}-{year}"
+
+
+def academic_year_label(year):
+    return f"academic year {year}-{year + 1}"
+
+
 def academic_year_months(year):
     return [(year, month) for month in FALL_MONTHS] + [
         (year + 1, month) for month in WINTER_MONTHS

@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import TestCase, mock
 
 from support import PROJECT_ROOT, WORKERS_DIR, load_script
+from utils import files
 
 static_csv_pipeline = load_script("exporter/static-csv-pipeline.py")
 
@@ -18,9 +19,9 @@ class TestStaticCsvPipeline(TestCase):
             mock.patch.object(
                 subprocess,
                 "run",
-                return_value=mock.Mock(returncode=0),
+                return_value=mock.Mock(returncode=0, stdout="", stderr=""),
             ) as run,
-            mock.patch.object(static_csv_pipeline, "require_file", return_value=True),
+            mock.patch.object(files, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
         ):
             result = static_csv_pipeline.main()
@@ -43,12 +44,18 @@ class TestStaticCsvPipeline(TestCase):
             mock.patch.object(
                 subprocess,
                 "run",
-                return_value=mock.Mock(returncode=1),
+                return_value=mock.Mock(
+                    returncode=1, stdout="Neighborhood Downloader Failure: HTTP 503.\n", stderr=""
+                ),
             ),
-            mock.patch.object(static_csv_pipeline, "require_file", return_value=True),
-            redirect_stdout(io.StringIO()),
+            mock.patch.object(files, "require_file", return_value=True),
+            redirect_stdout(io.StringIO()) as output,
         ):
             self.assertEqual(static_csv_pipeline.main(), 1)
+        self.assertEqual(
+            output.getvalue(),
+            "Static CSV Pipeline Failure: Neighborhoods.csv failed at download: HTTP 503.\n",
+        )
 
 
 if __name__ == "__main__":

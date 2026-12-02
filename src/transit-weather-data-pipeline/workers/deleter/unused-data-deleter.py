@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages"))
 
 from utils.paths import DATA_DIR, DB_DIRS
-from utils.reporting import report_failure, report_success
+from utils.reporting import describe_size, report_failure, report_success
 
 OPERATION = "Unused Data Deleter"
 KEPT_DIRS = (DB_DIRS["processed"],)
@@ -92,13 +92,6 @@ def delete_unused_data(data_dir=DATA_DIR, kept_dirs=KEPT_DIRS):
         files += entry_files
         size += entry_size
     return deleted, files, size, failures
-
-
-def describe_size(size):
-    for unit in ("bytes", "KB", "MB", "GB"):
-        if size < 1024 or unit == "GB":
-            return f"{size} {unit}" if unit == "bytes" else f"{size:.1f} {unit}"
-        size /= 1024
 
 
 def describe_deleted(deleted, files, size):

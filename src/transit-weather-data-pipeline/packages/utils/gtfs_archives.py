@@ -10,7 +10,6 @@ from pathlib import Path
 
 from utils.downloads import download_file
 from utils.paths import GTFS_RAW_DIR
-from utils.reporting import report_success
 
 GTFS_ARCHIVE_URL = "https://wtlivewpg.com/Pages/gtfs/{archive}.zip"
 GTFS_SEASONS = ("Previous Summer", "Fall", "Next Summer")
@@ -55,11 +54,11 @@ def download_gtfs_archive(archive, raw_dir=GTFS_RAW_DIR):
     return destination, "downloaded"
 
 
-def download_gtfs_year(year, operation, raw_dir=GTFS_RAW_DIR):
+def download_gtfs_year(year, raw_dir=GTFS_RAW_DIR):
     """Download every published archive of a year at the same time; return (paths, unpublished seasons).
 
-    Results are reported in season order once all downloads are done; the first
-    failed season's error is raised after the others have finished.
+    Paths come back in season order; the first failed season's error is raised
+    after the others have finished.
     """
     seasons = gtfs_archives_for(year)
     missing = [season for season, archive in seasons if archive is None]
@@ -71,16 +70,7 @@ def download_gtfs_year(year, operation, raw_dir=GTFS_RAW_DIR):
             (season, pool.submit(download_gtfs_archive, archive, raw_dir))
             for season, archive in published
         ]
-    paths = []
-    for season, future in futures:
-        path, status = future.result()
-        report_success(operation, f"{path.name} ({season}) " + _status_text(status))
-        paths.append(path)
-    return paths, missing
-
-
-def _status_text(status):
-    return "is already available." if status == "skipped" else "was downloaded successfully."
+    return [future.result()[0] for _season, future in futures], missing
 
 
 def published_gtfs_archives(year, raw_dir=GTFS_RAW_DIR):

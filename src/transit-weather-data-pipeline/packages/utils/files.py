@@ -15,6 +15,11 @@ def missing_file_error(path) -> str:
     return f"required file not found: {path}"
 
 
+def file_step(step, path):
+    """Fail ``step`` ("<step>: <why>") when the file it should have produced is missing."""
+    return None if require_file(path) else f"{step}: {missing_file_error(path)}"
+
+
 def matching_files(directory, pattern):
     directory = Path(directory)
     if not directory.is_dir():

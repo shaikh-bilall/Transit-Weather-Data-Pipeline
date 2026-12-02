@@ -179,9 +179,7 @@ class TestMain(TestCase):
         self.assertEqual(
             output.getvalue(),
             "Transit Downloader Success: "
-            "on_time_performance_2023_07.zip was downloaded successfully.\n"
-            "Transit Downloader Success: "
-            "on_time_performance_2023_07.csv was extracted successfully.\n",
+            "on_time_performance_2023_07.csv was downloaded and extracted successfully.\n",
         )
 
     def test_main_reports_download_failure_on_one_line(self):

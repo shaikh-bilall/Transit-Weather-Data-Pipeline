@@ -13,7 +13,8 @@ from utils.cli import academic_year_parser
 from utils.csv_checks import check_csv_file
 from utils.filenames import merged_stops_filename
 from utils.paths import STOPS_DIRS
-from utils.reporting import report_failure, report_success
+from utils.months import academic_year_label
+from utils.reporting import report_validation
 
 OPERATION = "Stops Validator"
 STOPS_DIR = STOPS_DIRS["processed"]
@@ -44,13 +45,7 @@ def validate_stops_data(year, processed_dir=STOPS_DIR):
 
 def main(args=None):
     year = parse_args(args).year
-    errors = validate_stops_data(year)
-    period = f"academic year {year}-{year + 1}"
-    if errors:
-        report_failure(OPERATION, f"{period}: {'; '.join(errors)}")
-        return 1
-    report_success(OPERATION, f"{period} passed validation successfully.")
-    return 0
+    return report_validation(OPERATION, academic_year_label(year), validate_stops_data(year))
 
 
 if __name__ == "__main__":

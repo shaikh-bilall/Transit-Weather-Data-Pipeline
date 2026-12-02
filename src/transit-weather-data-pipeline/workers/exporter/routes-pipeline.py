@@ -9,10 +9,11 @@ sys.path.insert(0, str(WORKERS_DIR.parent / "packages"))
 
 from utils.cli import academic_year_parser
 from utils.filenames import routes_filename
-from utils.files import missing_file_error, require_file
+from utils.files import file_step
+from utils.months import academic_year_label
 from utils.paths import ROUTES_DIRS
-from utils.reporting import report_steps
-from utils.scripts import run_script, year_arguments
+from utils.reporting import exit_code, report_outcome
+from utils.scripts import first_failure, run_script, step_failure, year_arguments
 
 OPERATION = "Routes Pipeline"
 ROUTES_DOWNLOADER = WORKERS_DIR / "downloader" / "route-download.py"
@@ -26,29 +27,19 @@ def parse_args(args=None):
     return parser.parse_args(args)
 
 
-def first_failure(year):
-    """Run the steps in order and return the first one that failed, or None."""
+def year_failure(year):
     arguments = year_arguments(year)
     routes_csv = ROUTES_DIRS["processed"] / routes_filename(year)
-    steps = [
-        (lambda: run_script(ROUTES_DOWNLOADER, arguments) == 0, f"Routes download ({year})"),
-        (lambda: run_script(ROUTE_CLEANER, arguments) == 0, f"Routes clean ({year})"),
-        (lambda: require_file(routes_csv), missing_file_error(routes_csv)),
-    ]
-    for succeeded, failure in steps:
-        if not succeeded():
-            return failure
-    return None
+    return first_failure([
+        lambda: step_failure("download", run_script(ROUTES_DOWNLOADER, arguments)),
+        lambda: step_failure("clean", run_script(ROUTE_CLEANER, arguments)),
+        lambda: file_step("clean", routes_csv),
+    ])
 
 
 def main(args=None):
     year = parse_args(args).year
-    failure = first_failure(year)
-    return report_steps(
-        OPERATION,
-        [failure] if failure else [],
-        f"academic year {year}-{year + 1} was processed successfully.",
-    )
+    return exit_code([report_outcome(OPERATION, academic_year_label(year), year_failure(year))])
 
 
 if __name__ == "__main__":

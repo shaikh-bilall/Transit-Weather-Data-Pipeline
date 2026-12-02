@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages"))
 from utils.csv_checks import check_csv_file
 from utils.filenames import NEIGHBORHOOD_FILENAME
 from utils.paths import NEIGHBORHOOD_DIRS
-from utils.reporting import report_failure, report_success
+from utils.reporting import report_validation
 
 OPERATION = "Static CSV Validator"
 NEIGHBORHOOD_DIR = NEIGHBORHOOD_DIRS["processed"]
@@ -27,12 +27,7 @@ def validate_static_csv_data(neighborhood_dir=NEIGHBORHOOD_DIR):
 
 
 def main():
-    errors = validate_static_csv_data()
-    if errors:
-        report_failure(OPERATION, "; ".join(errors))
-        return 1
-    report_success(OPERATION, "static datasets passed validation successfully.")
-    return 0
+    return report_validation(OPERATION, "Static datasets", validate_static_csv_data())
 
 
 if __name__ == "__main__":

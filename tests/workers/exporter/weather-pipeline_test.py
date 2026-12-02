@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import TestCase, mock
 
 from support import PROJECT_ROOT, WORKERS_DIR, load_script
+from utils import files
 
 weather_pipeline = load_script("exporter/weather-pipeline.py")
 
@@ -45,7 +46,7 @@ class TestWeatherPipeline(TestCase):
             mock.patch.object(
                 weather_pipeline, "find_source_file", side_effect=find_source
             ),
-            mock.patch.object(weather_pipeline, "require_file", return_value=True),
+            mock.patch.object(files, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
         ):
             result = weather_pipeline.main(["2023"])
@@ -136,13 +137,20 @@ class TestWeatherPipeline(TestCase):
             mock.patch.object(
                 weather_pipeline, "find_source_file", side_effect=find_source
             ),
-            mock.patch.object(weather_pipeline, "require_file", return_value=True),
-            redirect_stdout(io.StringIO()),
+            mock.patch.object(files, "require_file", return_value=True),
+            redirect_stdout(io.StringIO()) as output,
         ):
             result = weather_pipeline.main(["2023"])
 
         self.assertEqual(result, 1)
         self.assertEqual(run.call_count, 23)
+        # One line per month: the Fall months take their snow from the failed daily year.
+        lines = output.getvalue().splitlines()
+        self.assertEqual(len(lines), 8)
+        self.assertEqual(
+            lines[0], "Weather Pipeline Failure: Sep-2023 failed at daily download: exited with code 1."
+        )
+        self.assertEqual(lines[4], "Weather Pipeline Success: Jan-2024 processed successfully.")
 
     def test_main_skips_mergers_when_cleaners_did_not_create_staged_files(self):
         def find_source(directory, pattern):

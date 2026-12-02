@@ -26,7 +26,7 @@ def parse_args(args=None):
 
 
 def download_stops_archives(year, raw_dir=STOPS_DIRS["raw"]):
-    return download_gtfs_year(year, OPERATION, raw_dir)
+    return download_gtfs_year(year, raw_dir)
 
 
 def describe_archives(year, paths, missing):
