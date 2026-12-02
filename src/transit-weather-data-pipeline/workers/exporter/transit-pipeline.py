@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Download and clean an academic year's monthly transit on-time performance data."""
+"""Download and clean an academic year's monthly transit on-time performance data.
+
+Every month is downloaded at the same time; cleaning then runs one month at a time.
+"""
 
 import sys
 from pathlib import Path
@@ -13,7 +16,7 @@ from utils.files import missing_file_error, require_file
 from utils.months import academic_year_months
 from utils.paths import TRANSIT_DIRS
 from utils.reporting import report_steps
-from utils.scripts import month_arguments, run_script
+from utils.scripts import month_arguments, run_script, run_scripts_concurrently
 
 OPERATION = "Transit Pipeline"
 MONTHLY_DOWNLOADER = WORKERS_DIR / "downloader" / "monthly-transit-download.py"
@@ -27,10 +30,16 @@ def parse_args(args=None):
     return parser.parse_args(args)
 
 
-def month_failure(year, month):
-    """Download and clean one month; return the step that failed, or None."""
-    if run_script(MONTHLY_DOWNLOADER, month_arguments(year, month)) != 0:
-        return f"{year}-{month:02d} download"
+def download_months(months):
+    """Download every month at the same time; return {(year, month): succeeded}."""
+    exit_codes = run_scripts_concurrently(
+        (MONTHLY_DOWNLOADER, month_arguments(year, month)) for year, month in months
+    )
+    return {period: code == 0 for period, code in zip(months, exit_codes)}
+
+
+def clean_failure(year, month):
+    """Clean one downloaded month; return the step that failed, or None."""
     source_filename = f"{transit_source_stem(year, month)}.csv"
     source_path = STAGING_DIR / source_filename
     if not require_file(source_path):
@@ -43,12 +52,20 @@ def month_failure(year, month):
     return None
 
 
+def month_failure(year, month, downloaded):
+    if not downloaded:
+        return f"{year}-{month:02d} download"
+    return clean_failure(year, month)
+
+
 def main(args=None):
     academic_year = parse_args(args).year
+    months = academic_year_months(academic_year)
+    downloaded = download_months(months)
     failures = [
         failure
-        for year, month in academic_year_months(academic_year)
-        if (failure := month_failure(year, month)) is not None
+        for year, month in months
+        if (failure := month_failure(year, month, downloaded[(year, month)])) is not None
     ]
     return report_steps(
         OPERATION,

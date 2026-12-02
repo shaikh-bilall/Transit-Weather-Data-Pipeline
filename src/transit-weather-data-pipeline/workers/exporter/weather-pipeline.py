@@ -3,7 +3,8 @@
 
 Hourly observations come one month at a time; snow on the ground only comes in
 the daily data, one calendar year at a time, which is cleaned into Fall and
-Winter files and merged into each month's hourly data.
+Winter files and merged into each month's hourly data. Every month and year is
+downloaded at the same time before any cleaning starts.
 """
 
 import sys
@@ -25,7 +26,7 @@ from utils.files import matching_files, require_file
 from utils.months import SEASONS, academic_year_months, season_of, season_year
 from utils.paths import WEATHER_DAILY_DIRS, WEATHER_DIRS, WEATHER_HOURLY_DIRS
 from utils.reporting import report_steps
-from utils.scripts import month_arguments, run_script, year_arguments
+from utils.scripts import month_arguments, run_script, run_scripts_concurrently, year_arguments
 
 OPERATION = "Weather Pipeline"
 DOWNLOADER_DIR = WORKERS_DIR / "downloader"
@@ -73,17 +74,24 @@ class WeatherRun:
             self.failures.append(label)
         return succeeded
 
-    def download_daily(self):
-        for daily_year in self.daily_years:
-            self.daily_downloaded[daily_year] = self._run(
-                DAILY_DOWNLOADER, year_arguments(daily_year), f"Daily download ({daily_year})"
-            )
-
-    def download_hourly(self):
-        for year, month in self.months:
-            self.hourly_downloaded[(year, month)] = self._run(
-                HOURLY_DOWNLOADER, month_arguments(year, month), f"Hourly download ({month:02d}-{year})"
-            )
+    def download(self):
+        """Download both daily years and every hourly month at the same time."""
+        downloads = [
+            (DAILY_DOWNLOADER, year_arguments(daily_year), f"Daily download ({daily_year})")
+            for daily_year in self.daily_years
+        ] + [
+            (HOURLY_DOWNLOADER, month_arguments(year, month), f"Hourly download ({month:02d}-{year})")
+            for year, month in self.months
+        ]
+        exit_codes = run_scripts_concurrently((script, arguments) for script, arguments, _ in downloads)
+        succeeded = []
+        for (_script, _arguments, label), code in zip(downloads, exit_codes):
+            succeeded.append(code == 0)
+            if code != 0:
+                self.failures.append(label)
+        daily_count = len(self.daily_years)
+        self.daily_downloaded = dict(zip(self.daily_years, succeeded[:daily_count]))
+        self.hourly_downloaded = dict(zip(self.months, succeeded[daily_count:]))
 
     def clean_daily(self):
         for daily_year in self.daily_years:
@@ -137,8 +145,7 @@ class WeatherRun:
 def main(args=None):
     year = parse_args(args).year
     run = WeatherRun(year)
-    run.download_daily()
-    run.download_hourly()
+    run.download()
     run.clean_daily()
     run.clean_hourly_and_merge()
     return report_steps(

@@ -36,7 +36,7 @@ class TestRoutesDownloader(TestCase):
             ):
                 route_download.main(["--year", "2023"])
 
-            self.assertEqual(downloaded, ["2023-06-18.zip", "2023-09-03.zip"])
+            self.assertCountEqual(downloaded, ["2023-06-18.zip", "2023-09-03.zip"])
             self.assertIn("No archive is published for: Next Summer.", output.getvalue())
 
     def test_archives_saved_by_the_stops_downloader_are_reused(self):

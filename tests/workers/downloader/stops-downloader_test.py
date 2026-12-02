@@ -38,8 +38,8 @@ class TestStopsDownloader(TestCase):
             ):
                 stops_download.main(["--year", "2023"])
 
-            self.assertEqual(downloaded, ["2023-06-18.zip", "2023-09-03.zip"])
-            self.assertEqual(sorted(p.name for p in root.iterdir()), downloaded)
+            self.assertCountEqual(downloaded, ["2023-06-18.zip", "2023-09-03.zip"])
+            self.assertEqual(sorted(p.name for p in root.iterdir()), sorted(downloaded))
             self.assertIn("No archive is published for: Next Summer.", output.getvalue())
             # The downloader only downloads: nothing is extracted or converted.
             self.assertNotIn("Stops-2023.csv", output.getvalue())

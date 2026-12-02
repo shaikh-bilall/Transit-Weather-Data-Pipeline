@@ -109,8 +109,9 @@ class TestDownload(TestCase):
                 redirect_stdout(output),
             ):
                 paths, missing = gtfs_archives.download_gtfs_year(2023, "Test", raw_dir)
-            self.assertEqual(downloaded, ["2023-06-18.zip", "2023-09-03.zip"])
-            self.assertEqual([p.name for p in paths], downloaded)
+            # Archives download at the same time; paths still come back in season order.
+            self.assertCountEqual(downloaded, ["2023-06-18.zip", "2023-09-03.zip"])
+            self.assertEqual([p.name for p in paths], ["2023-06-18.zip", "2023-09-03.zip"])
             self.assertEqual(missing, ["Next Summer"])
             self.assertIn("Test Success: 2023-06-18.zip (Previous Summer)", output.getvalue())
 

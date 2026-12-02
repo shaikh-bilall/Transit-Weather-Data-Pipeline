@@ -5,13 +5,12 @@ that name, so a response without a recognizable name is rejected.
 """
 
 import re
-import urllib.error
 import urllib.request
 from email.message import Message
 from pathlib import Path
 from urllib.parse import urlencode
 
-from utils.downloads import download_error, save_bytes_atomically
+from utils.downloads import save_bytes_atomically, with_retries
 
 BASE_URL = "https://climate.weather.gc.ca/climate_data/bulk_data_e.html"
 DEFAULT_STATION_ID = 27174
@@ -45,21 +44,25 @@ def source_filename(headers, pattern, kind):
     return filename
 
 
+def _request_csv(url, dest_dir, pattern, kind):
+    """Return (destination, content), or (destination, None) when it is already saved."""
+    with urllib.request.urlopen(url) as response:
+        dest_path = dest_dir / source_filename(response.headers, pattern, kind)
+        if dest_path.exists():
+            return dest_path, None
+        return dest_path, response.read()
+
+
 def download_csv(url, dest_dir, pattern, kind):
     """Save the server's CSV in ``dest_dir``; return (path, "downloaded" or "skipped")."""
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
     try:
-        with urllib.request.urlopen(url) as response:
-            dest_path = dest_dir / source_filename(response.headers, pattern, kind)
-            if dest_path.exists():
-                return dest_path, "skipped"
-            content = response.read()
-    except urllib.error.URLError as error:
-        raise download_error(error) from error
+        dest_path, content = with_retries(lambda: _request_csv(url, dest_dir, pattern, kind))
     except ValueError as error:
         raise RuntimeError(str(error)) from error
-
+    if content is None:
+        return dest_path, "skipped"
     if not content:
         raise RuntimeError("The server returned an empty CSV response.")
     save_bytes_atomically(content, dest_path)

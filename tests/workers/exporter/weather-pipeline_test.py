@@ -12,6 +12,10 @@ from support import PROJECT_ROOT, WORKERS_DIR, load_script
 weather_pipeline = load_script("exporter/weather-pipeline.py")
 
 
+def finished(returncode=0):
+    return mock.Mock(returncode=returncode, stdout="", stderr="")
+
+
 class TestWeatherPipeline(TestCase):
     def test_academic_year_months_cross_calendar_years(self):
         self.assertEqual(
@@ -36,7 +40,7 @@ class TestWeatherPipeline(TestCase):
             mock.patch.object(
                 subprocess,
                 "run",
-                return_value=mock.Mock(returncode=0),
+                return_value=finished(),
             ) as run,
             mock.patch.object(
                 weather_pipeline, "find_source_file", side_effect=find_source
@@ -55,12 +59,12 @@ class TestWeatherPipeline(TestCase):
         hourly_cleaner = cleaner_dir / "hourly-weather-cleaner.py"
         merger = workers_dir / "merger" / "hourly-daily-weather-merger.py"
 
-        expected = [
+        downloads = [
             [sys.executable, str(daily_downloader), "--year", "2023"],
             [sys.executable, str(daily_downloader), "--year", "2024"],
         ]
         for year, month in weather_pipeline.academic_year_months(2023):
-            expected.append(
+            downloads.append(
                 [
                     sys.executable,
                     str(hourly_downloader),
@@ -71,6 +75,7 @@ class TestWeatherPipeline(TestCase):
                 ]
             )
 
+        expected = []
         for year in (2023, 2024):
             expected.append(
                 [
@@ -103,8 +108,12 @@ class TestWeatherPipeline(TestCase):
                 ]
             )
 
+        commands = [call.args[0] for call in run.call_args_list]
+
         self.assertEqual(result, 0)
-        self.assertEqual([call.args[0] for call in run.call_args_list], expected)
+        # Downloads run at the same time, so they finish in any order, all before cleaning.
+        self.assertCountEqual(commands[: len(downloads)], downloads)
+        self.assertEqual(commands[len(downloads) :], expected)
         self.assertTrue(
             all(call.kwargs["cwd"] == PROJECT_ROOT for call in run.call_args_list)
         )
@@ -117,8 +126,12 @@ class TestWeatherPipeline(TestCase):
             mock.patch.object(
                 subprocess,
                 "run",
-                side_effect=[mock.Mock(returncode=1)]
-                + [mock.Mock(returncode=0) for _ in range(27)],
+                side_effect=lambda command, **_: finished(
+                    1
+                    if Path(command[1]).name == "daily-weather-download.py"
+                    and command[2:] == ["--year", "2023"]
+                    else 0
+                ),
             ) as run,
             mock.patch.object(
                 weather_pipeline, "find_source_file", side_effect=find_source
@@ -139,7 +152,7 @@ class TestWeatherPipeline(TestCase):
             mock.patch.object(
                 subprocess,
                 "run",
-                return_value=mock.Mock(returncode=0),
+                return_value=finished(),
             ) as run,
             mock.patch.object(
                 weather_pipeline, "find_source_file", side_effect=find_source

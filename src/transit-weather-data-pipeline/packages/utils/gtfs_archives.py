@@ -5,9 +5,10 @@ previous Summer, its Fall and the next Summer, so stops and routes opened or
 retired during the year are covered. None marks a season with no published archive.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from utils.downloads import download_file_atomically
+from utils.downloads import download_file
 from utils.paths import GTFS_RAW_DIR
 from utils.reporting import report_success
 
@@ -48,21 +49,31 @@ def download_gtfs_archive(archive, raw_dir=GTFS_RAW_DIR):
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
         return destination, "skipped"
-    download_file_atomically(
+    download_file(
         gtfs_archive_url(archive), destination, subject=f"downloading {archive}.zip"
     )
     return destination, "downloaded"
 
 
 def download_gtfs_year(year, operation, raw_dir=GTFS_RAW_DIR):
-    """Download every published archive of a year; return (paths, unpublished seasons)."""
+    """Download every published archive of a year at the same time; return (paths, unpublished seasons).
+
+    Results are reported in season order once all downloads are done; the first
+    failed season's error is raised after the others have finished.
+    """
+    seasons = gtfs_archives_for(year)
+    missing = [season for season, archive in seasons if archive is None]
+    published = [(season, archive) for season, archive in seasons if archive is not None]
+    if not published:
+        return [], missing
+    with ThreadPoolExecutor(max_workers=len(published)) as pool:
+        futures = [
+            (season, pool.submit(download_gtfs_archive, archive, raw_dir))
+            for season, archive in published
+        ]
     paths = []
-    missing = []
-    for season, archive in gtfs_archives_for(year):
-        if archive is None:
-            missing.append(season)
-            continue
-        path, status = download_gtfs_archive(archive, raw_dir)
+    for season, future in futures:
+        path, status = future.result()
         report_success(operation, f"{path.name} ({season}) " + _status_text(status))
         paths.append(path)
     return paths, missing

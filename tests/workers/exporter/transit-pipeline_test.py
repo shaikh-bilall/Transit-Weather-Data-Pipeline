@@ -12,6 +12,14 @@ from support import PROJECT_ROOT, WORKERS_DIR, load_script
 transit_pipeline = load_script("exporter/transit-pipeline.py")
 
 
+def finished(returncode=0):
+    return mock.Mock(returncode=returncode, stdout="", stderr="")
+
+
+def script_name(call):
+    return Path(call.args[0][1]).name
+
+
 class TestTransitPipeline(TestCase):
     def test_academic_year_months_cross_calendar_years(self):
         self.assertEqual(
@@ -33,7 +41,7 @@ class TestTransitPipeline(TestCase):
             mock.patch.object(
                 subprocess,
                 "run",
-                return_value=mock.Mock(returncode=0),
+                return_value=finished(),
             ) as run,
             mock.patch.object(transit_pipeline, "require_file", return_value=True),
             redirect_stdout(io.StringIO()),
@@ -42,29 +50,26 @@ class TestTransitPipeline(TestCase):
 
         downloader = WORKERS_DIR / "downloader" / "monthly-transit-download.py"
         cleaner = WORKERS_DIR / "cleaner" / "transit-cleaner.py"
-        expected_commands = []
-        for year, month in transit_pipeline.academic_year_months(2023):
-            expected_commands.extend(
-                [
-                    [
-                        sys.executable,
-                        str(downloader),
-                        "--year",
-                        str(year),
-                        "--month",
-                        str(month),
-                    ],
-                    [
-                        sys.executable,
-                        str(cleaner),
-                        "--input-filename",
-                        f"on_time_performance_{year}_{month:02d}.csv",
-                    ],
-                ]
-            )
+        months = transit_pipeline.academic_year_months(2023)
+        expected_downloads = [
+            [sys.executable, str(downloader), "--year", str(year), "--month", str(month)]
+            for year, month in months
+        ]
+        expected_cleans = [
+            [
+                sys.executable,
+                str(cleaner),
+                "--input-filename",
+                f"on_time_performance_{year}_{month:02d}.csv",
+            ]
+            for year, month in months
+        ]
+        commands = [call.args[0] for call in run.call_args_list]
 
         self.assertEqual(result, 0)
-        self.assertEqual([call.args[0] for call in run.call_args_list], expected_commands)
+        # Downloads run at the same time, so they finish in any order, all before cleaning.
+        self.assertCountEqual(commands[: len(months)], expected_downloads)
+        self.assertEqual(commands[len(months) :], expected_cleans)
         self.assertTrue(
             all(call.kwargs["cwd"] == PROJECT_ROOT for call in run.call_args_list)
         )
@@ -74,27 +79,30 @@ class TestTransitPipeline(TestCase):
             mock.patch.object(
                 subprocess,
                 "run",
-                side_effect=[mock.Mock(returncode=1)]
-                + [mock.Mock(returncode=0) for _ in range(15)],
+                side_effect=lambda command, **_: finished(
+                    1 if command[2:] == ["--year", "2023", "--month", "9"] else 0
+                ),
             ) as run,
             mock.patch.object(transit_pipeline, "require_file", return_value=True),
-            redirect_stdout(io.StringIO()),
+            redirect_stdout(io.StringIO()) as output,
         ):
             result = transit_pipeline.main(["2023"])
 
+        cleaned = [
+            call.args[0][-1] for call in run.call_args_list if script_name(call) == "transit-cleaner.py"
+        ]
         self.assertEqual(result, 1)
         self.assertEqual(run.call_count, 15)
-        self.assertEqual(
-            Path(run.call_args_list[1].args[0][1]).name,
-            "monthly-transit-download.py",
-        )
+        self.assertNotIn("on_time_performance_2023_09.csv", cleaned)
+        self.assertEqual(len(cleaned), 7)
+        self.assertIn("2023-09 download", output.getvalue())
 
     def test_main_skips_cleaner_when_downloader_did_not_create_input_file(self):
         with (
             mock.patch.object(
                 subprocess,
                 "run",
-                return_value=mock.Mock(returncode=0),
+                return_value=finished(),
             ) as run,
             mock.patch.object(
                 transit_pipeline, "STAGING_DIR", Path("missing-transit-staging")
@@ -107,7 +115,7 @@ class TestTransitPipeline(TestCase):
         cleaner_calls = [
             call
             for call in run.call_args_list
-            if Path(call.args[0][1]).name == "transit-cleaner.py"
+            if script_name(call) == "transit-cleaner.py"
         ]
         self.assertEqual(result, 1)
         self.assertEqual(cleaner_calls, [])

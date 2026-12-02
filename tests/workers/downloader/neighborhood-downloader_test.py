@@ -40,9 +40,10 @@ class TestDownloadData(TestCase):
             self.assertEqual(path.read_text(), "Name,Location\nCentral,polygon\n")
 
         self.assertEqual(status, "downloaded")
+        # Downloaded next to the file first, then renamed once complete.
         retrieve.assert_called_once_with(
             neighborhood_download.DOWNLOAD_URL,
-            str(path),
+            f"{path}.partial",
         )
 
     def test_download_url_uses_winnipeg_dataset_export(self):

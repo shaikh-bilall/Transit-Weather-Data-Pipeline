@@ -132,7 +132,7 @@ class TestDownloadData(TestCase):
                 )
 
         self.assertEqual(status, "downloaded")
-        retrieve.assert_called_once_with(passup_download.DOWNLOAD_URL, str(path))
+        retrieve.assert_called_once_with(passup_download.DOWNLOAD_URL, f"{path}.partial")
 
     def test_downloads_when_existing_snapshot_predates_requested_year(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -153,7 +153,7 @@ class TestDownloadData(TestCase):
         self.assertEqual(path.name, "Transit_Pass-ups_20261127.csv")
         self.assertEqual(status, "downloaded")
         self.assertEqual(contents, "col1,col2\n1,2\n")
-        retrieve.assert_called_once_with(passup_download.DOWNLOAD_URL, str(path))
+        retrieve.assert_called_once_with(passup_download.DOWNLOAD_URL, f"{path}.partial")
 
 
 if __name__ == "__main__":
