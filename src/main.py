@@ -27,10 +27,13 @@ UNUSED_DATA_DELETER = DELETER_DIR / "unused-data-deleter.py"
 sys.path.insert(0, str(PACKAGE_DIR / "packages"))
 
 from utils.banner import banner, pipe, status_line  # noqa: E402
+from utils.reporting import report_cancelled, report_failure, report_mistake  # noqa: E402
 from utils.terminal import BOLD, GREEN, RED, paint  # noqa: E402
 
-# Deleting is not reversible, so it is chosen by typing the whole word.
+# Deleting is not reversible, so it is chosen by typing the whole word and then confirmed.
 DELETE_CHOICE = "delete"
+YES = "yes"
+NO = "no"
 
 # Downloading also cleans: every exporter downloads and then cleans its data.
 DOWNLOAD_STAGES = ("Download", "Clean")
@@ -43,7 +46,7 @@ Menu options
 ------------
 [d] Download data for a year range.
 [v] Validate data for a year range.
-[delete] Delete unused data (type the whole word).
+[delete] Delete unused data (type the whole word, then confirm).
 [h] Show this help.
 [q] Quit.
 
@@ -61,7 +64,12 @@ Deletes every file under data/ except data/db/: the raw downloads, intermediate
 staging files and processed files, for every year. It frees disk space;
 re-downloading a year fetches, stages and processes its files again. Validation is not
 checked first, so validate after downloading, then delete. Use at your own
-risk: the deleted files cannot be recovered.
+risk: the deleted files cannot be recovered. It asks you to confirm first.
+
+Messages
+--------
+Green lines say an action completed. Red lines say something didn't: a step
+that failed, an answer that can't be used, or an action that was declined.
 
 Year range
 ----------
@@ -103,12 +111,12 @@ tables). Only data/db is needed after downloading.
 
 def run_script(script: Path, args: list[str], label: str) -> bool:
     if not script.exists():
-        print(f"{label} Failure: script not found: {script}")
+        report_failure(label, f"script not found: {script}")
         return False
     try:
         result = subprocess.run([sys.executable, str(script), *args], cwd=PROJECT_ROOT)
     except OSError as error:
-        print(f"{label} Failure: could not run {script.name}: {error}")
+        report_failure(label, f"could not run {script.name}: {error}")
         return False
     return result.returncode == 0
 
@@ -145,7 +153,16 @@ def ask_year_range() -> tuple[int, int]:
                 ask("Academic year range (e.g. 2022-2024): ")
             )
         except ValueError as error:
-            print(f"  Invalid year range: {error}")
+            report_mistake("Invalid year range", str(error))
+
+
+def confirm(warning: str) -> bool:
+    print(warning)
+    answer = ask(f"Continue? ({YES}/{NO}): ").lower()
+    while answer not in (YES, NO):
+        report_mistake("Invalid answer", f"Type {YES} or {NO}.")
+        answer = ask(f"Continue? ({YES}/{NO}): ").lower()
+    return answer == YES
 
 
 def start_stage(stages: tuple[str, ...], heading: str) -> None:
@@ -226,6 +243,9 @@ def validation_flow() -> None:
 
 def delete_flow() -> bool:
     start_stage(DELETE_STAGES, "Deleting unused data (everything under data/ except data/db)")
+    if not confirm("This deletes every file under data/ except data/db/; deleted files can't be recovered."):
+        report_cancelled()
+        return False
     succeeded = run_script(UNUSED_DATA_DELETER, [], "Unused Data Deleter")
     finish_stage("Delete", succeeded)
     print(status_line())
@@ -243,9 +263,9 @@ def main() -> int:
             print("[h] Help")
             print("[q] Quit")
             choice = ask("> ").lower()
+            while not choice:
+                choice = ask("> ").lower()
 
-            if not choice:
-                continue
             if choice == "d":
                 download_flow()
             elif choice == "v":
@@ -258,9 +278,9 @@ def main() -> int:
                 print("Goodbye.")
                 return 0
             else:
-                print(f"  Unknown option: {choice!r}. Enter d, v, {DELETE_CHOICE}, h, or q.")
+                report_mistake("Unknown option", f"{choice!r}. Enter d, v, {DELETE_CHOICE}, h, or q.")
     except KeyboardInterrupt:
-        print("\nInterrupted.")
+        print("\n" + paint("Interrupted.", RED))
         return 130
 
 

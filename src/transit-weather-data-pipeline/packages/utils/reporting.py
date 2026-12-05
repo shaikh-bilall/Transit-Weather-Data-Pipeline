@@ -1,4 +1,4 @@
-"""The one-line Success/Failure messages every script prints.
+"""The one-line messages every script prints: Success, Failure, and input that can't be used.
 
 A script that runs other scripts prints one line per thing it produces (a month,
 an academic year, a dataset): either that every step succeeded, or the first
@@ -17,6 +17,15 @@ def report_success(operation: str, message: str) -> None:
 def report_failure(operation: str, error: object) -> None:
     message = " ".join(str(error).splitlines()).strip()
     print(f"{operation} {paint('Failure', BOLD, RED)}: {message}", flush=True)
+
+
+def report_mistake(label: str, message: str) -> None:
+    """Input that can't be used, indented under the prompt that asks for it again."""
+    print(f"  {paint(label, RED)}: {message}", flush=True)
+
+
+def report_cancelled() -> None:
+    print(paint("Nothing was changed.", RED), flush=True)
 
 
 def report_outcome(operation: str, subject: str, failure) -> bool:

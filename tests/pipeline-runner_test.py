@@ -147,14 +147,34 @@ class TestYearRangeFlows(TestCase):
 
         run_validators.assert_called_once_with(2022, 2024)
 
-    def test_delete_flow_runs_the_unused_data_deleter(self):
+    def test_delete_flow_runs_the_unused_data_deleter_once_confirmed(self):
+        output = io.StringIO()
         with (
+            mock.patch.object(pipeline_main, "ask", side_effect=["sure", "YES"]),
             mock.patch.object(pipeline_main, "run_script", return_value=True) as run_script,
-            redirect_stdout(io.StringIO()),
+            redirect_stdout(output),
         ):
             self.assertTrue(pipeline_main.delete_flow())
         self.assertEqual(run_script.call_args.args[:2], (pipeline_main.UNUSED_DATA_DELETER, []))
         self.assertTrue(pipeline_main.UNUSED_DATA_DELETER.is_file())
+        self.assertIn("  Invalid answer: Type yes or no.", output.getvalue())
+
+    def test_delete_flow_changes_nothing_when_declined(self):
+        output = io.StringIO()
+        with (
+            mock.patch.object(pipeline_main, "ask", return_value="no"),
+            mock.patch.object(pipeline_main, "run_script") as run_script,
+            redirect_stdout(output),
+        ):
+            self.assertFalse(pipeline_main.delete_flow())
+        run_script.assert_not_called()
+        self.assertIn("Nothing was changed.", output.getvalue())
+
+    def test_a_missing_script_is_reported_as_a_failure(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertFalse(pipeline_main.run_script(Path("missing.py"), [], "Missing"))
+        self.assertIn("Missing Failure: script not found: missing.py", output.getvalue())
 
     def test_delete_needs_the_whole_word(self):
         output = io.StringIO()
@@ -166,8 +186,17 @@ class TestYearRangeFlows(TestCase):
             self.assertEqual(pipeline_main.main(), 0)
         delete_flow.assert_called_once_with()
         self.assertIn("[delete] Delete unused data", output.getvalue())
-        self.assertIn("Unknown option: 'x'. Enter d, v, delete, h, or q.", output.getvalue())
+        self.assertIn("  Unknown option: 'x'. Enter d, v, delete, h, or q.", output.getvalue())
         self.assertIn("Unknown option: 'del'.", output.getvalue())
+
+    def test_an_empty_answer_asks_again_without_showing_the_menu_again(self):
+        output = io.StringIO()
+        with (
+            mock.patch.object(pipeline_main, "ask", side_effect=["", "", "q"]),
+            redirect_stdout(output),
+        ):
+            self.assertEqual(pipeline_main.main(), 0)
+        self.assertEqual(output.getvalue().count("[q] Quit"), 1)
 
     def test_main_dispatches_download_validation_and_help_choices(self):
         output = io.StringIO()
